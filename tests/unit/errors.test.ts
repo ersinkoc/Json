@@ -13,7 +13,7 @@ import {
 describe('errors - complete coverage', () => {
   describe('JsonError', () => {
     it('should create base error with code', () => {
-      const error = new JsonError('Test error', 'TEST_CODE');
+      const error = new (JsonError as unknown as new (message: string, code: string, context?: Record<string, unknown>) => JsonError)('Test error', 'TEST_CODE');
       expect(error.message).toBe('Test error');
       expect(error.code).toBe('TEST_CODE');
       expect(error.name).toBe('JsonError');
@@ -22,12 +22,12 @@ describe('errors - complete coverage', () => {
 
     it('should create error with context', () => {
       const context = { key: 'value', count: 42 };
-      const error = new JsonError('Test', 'CODE', context);
+      const error = new (JsonError as unknown as new (message: string, code: string, context?: Record<string, unknown>) => JsonError)('Test', 'CODE', context);
       expect(error.context).toEqual(context);
     });
 
     it('should have proper prototype chain', () => {
-      const error = new JsonError('Test', 'CODE');
+      const error = new (JsonError as unknown as new (message: string, code: string, context?: Record<string, unknown>) => JsonError)('Test', 'CODE');
       expect(error instanceof Error).toBe(true);
       expect(error instanceof JsonError).toBe(true);
     });

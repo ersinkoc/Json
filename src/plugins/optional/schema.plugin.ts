@@ -1,5 +1,5 @@
 import type { JsonKernel, JsonPlugin, JsonSchema, ValidationResult, ValidationError } from '../../types';
-import { isObject, isArray, isString, isNumber, isBoolean, isNull } from '../../utils';
+import { isObject, isArray, isString, isNumber, isBoolean, isNull, hasOwn, deepEqual } from '../../utils';
 
 // Cache for compiled regex patterns
 const regexCache = new Map<string, RegExp>();
@@ -73,15 +73,84 @@ function getType(value: unknown): string {
   return 'object';
 }
 
+type SchemaLike = JsonSchema | boolean;
+
+interface ValidationContext {
+  root: SchemaLike;
+  refDepth: number;
+}
+
+const MAX_REF_DEPTH = 100;
+
+function childPath(path: string, key: string | number): string {
+  return `${path}/${String(key).replace(/~/g, '~0').replace(/\//g, '~1')}`;
+}
+
+/** Canonical serialization (sorted keys) used for uniqueItems. */
+function canonical(value: unknown): string {
+  if (isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  if (isObject(value)) {
+    return '{' + Object.keys(value).sort().map((k) => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
+  }
+  return JSON.stringify(value) ?? 'undefined';
+}
+
+/** Resolves a local reference ("#", "#/definitions/x", "#/$defs/x", ...). */
+function resolveRef(ref: string, root: SchemaLike): SchemaLike | undefined {
+  if (ref === '#') return root;
+  if (!ref.startsWith('#/')) return undefined;
+  let current: unknown = root;
+  for (const raw of ref.slice(2).split('/')) {
+    const token = decodeURIComponent(raw).replace(/~1/g, '/').replace(/~0/g, '~');
+    if ((isObject(current) || isArray(current)) && hasOwn(current, token)) {
+      current = (current as Record<string, unknown>)[token];
+    } else {
+      return undefined;
+    }
+  }
+  return isObject(current) || typeof current === 'boolean' ? (current as SchemaLike) : undefined;
+}
+
+function isMultipleOf(value: number, divisor: number): boolean {
+  if (divisor <= 0) return false;
+  const quotient = value / divisor;
+  if (!Number.isFinite(quotient)) return false;
+  return Math.abs(quotient - Math.round(quotient)) < 1e-9;
+}
+
 function validateAgainstSchema(
   data: unknown,
-  schema: JsonSchema,
-  path: string = ''
+  schemaLike: SchemaLike,
+  path: string = '',
+  ctx: ValidationContext = { root: schemaLike, refDepth: 0 }
 ): ValidationError[] {
   const errors: ValidationError[] = [];
 
-  if (schema.$ref) {
+  if (schemaLike === true) return errors;
+  if (schemaLike === false) {
+    errors.push({ path, message: 'No value is allowed here (schema is false)', keyword: 'false schema' });
     return errors;
+  }
+  const schema = schemaLike;
+
+  if (typeof schema.$ref === 'string') {
+    const target = resolveRef(schema.$ref, ctx.root);
+    if (target === undefined) {
+      // Fail closed: an unresolvable reference must not validate everything.
+      errors.push({
+        path,
+        message: `Cannot resolve $ref "${schema.$ref}" (only local "#/..." references are supported)`,
+        keyword: '$ref',
+        params: { $ref: schema.$ref },
+      });
+      return errors;
+    }
+    if (ctx.refDepth >= MAX_REF_DEPTH) {
+      errors.push({ path, message: `$ref nesting exceeds ${MAX_REF_DEPTH}`, keyword: '$ref', params: { $ref: schema.$ref } });
+      return errors;
+    }
+    // Draft 4-7 semantics: siblings of $ref are ignored.
+    return validateAgainstSchema(data, target, path, { root: ctx.root, refDepth: ctx.refDepth + 1 });
   }
 
   if (schema.type !== undefined) {
@@ -114,7 +183,7 @@ function validateAgainstSchema(
   }
 
   if (schema.enum !== undefined) {
-    if (!schema.enum.includes(data)) {
+    if (!schema.enum.some((candidate) => deepEqual(candidate, data))) {
       errors.push({
         path,
         message: `Value must be one of: ${schema.enum.join(', ')}`,
@@ -124,7 +193,7 @@ function validateAgainstSchema(
   }
 
   if (schema.const !== undefined) {
-    if (data !== schema.const) {
+    if (!deepEqual(data, schema.const)) {
       errors.push({
         path,
         message: `Value must be ${JSON.stringify(schema.const)}`,
@@ -164,7 +233,7 @@ function validateAgainstSchema(
       }
     }
 
-    if (schema.format !== undefined && schema.format in formatValidators) {
+    if (schema.format !== undefined && hasOwn(formatValidators, schema.format)) {
       const validator = formatValidators[schema.format];
       if (validator && !validator(data)) {
         errors.push({
@@ -220,7 +289,7 @@ function validateAgainstSchema(
       }
     }
 
-    if (schema.multipleOf !== undefined && data % schema.multipleOf !== 0) {
+    if (schema.multipleOf !== undefined && !isMultipleOf(data, schema.multipleOf)) {
       errors.push({
         path,
         message: `Value must be a multiple of ${schema.multipleOf}`,
@@ -250,9 +319,9 @@ function validateAgainstSchema(
     }
 
     if (schema.uniqueItems === true) {
-      const seen = new Set();
+      const seen = new Set<string>();
       for (const item of data) {
-        const key = JSON.stringify(item);
+        const key = canonical(item);
         if (seen.has(key)) {
           errors.push({
             path,
@@ -266,12 +335,19 @@ function validateAgainstSchema(
     }
 
     if (schema.items !== undefined) {
-      const itemSchema = Array.isArray(schema.items) ? schema.items : [schema.items];
-      
-      for (let i = 0; i < data.length; i++) {
-        const schemaToUse = itemSchema[i] ?? itemSchema[itemSchema.length - 1];
-        if (schemaToUse) {
-          errors.push(...validateAgainstSchema(data[i], schemaToUse, `${path}/${i}`));
+      if (Array.isArray(schema.items)) {
+        // Tuple form: extra items are governed by additionalItems (default: allowed).
+        const tuple = schema.items as SchemaLike[];
+        for (let i = 0; i < data.length; i++) {
+          if (i < tuple.length) {
+            errors.push(...validateAgainstSchema(data[i], tuple[i]!, childPath(path, i), ctx));
+          } else if (schema.additionalItems !== undefined) {
+            errors.push(...validateAgainstSchema(data[i], schema.additionalItems as SchemaLike, childPath(path, i), ctx));
+          }
+        }
+      } else {
+        for (let i = 0; i < data.length; i++) {
+          errors.push(...validateAgainstSchema(data[i], schema.items as SchemaLike, childPath(path, i), ctx));
         }
       }
     }
@@ -279,7 +355,7 @@ function validateAgainstSchema(
     if (schema.contains !== undefined) {
       let containsMatch = false;
       for (let i = 0; i < data.length; i++) {
-        const itemErrors = validateAgainstSchema(data[i], schema.contains, `${path}/${i}`);
+        const itemErrors = validateAgainstSchema(data[i], schema.contains as SchemaLike, childPath(path, i), ctx);
         if (itemErrors.length === 0) {
           containsMatch = true;
           break;
@@ -316,7 +392,7 @@ function validateAgainstSchema(
 
     if (schema.required !== undefined) {
       for (const reqKey of schema.required) {
-        if (!(reqKey in data)) {
+        if (!hasOwn(data, reqKey)) {
           errors.push({
             path,
             message: `Required property "${reqKey}" is missing`,
@@ -329,18 +405,51 @@ function validateAgainstSchema(
 
     if (schema.properties !== undefined) {
       for (const key of Object.keys(data)) {
-        if (schema.properties[key]) {
-          errors.push(...validateAgainstSchema(data[key], schema.properties[key], `${path}/${key}`));
+        if (hasOwn(schema.properties, key)) {
+          errors.push(...validateAgainstSchema(data[key], schema.properties[key] as SchemaLike, childPath(path, key), ctx));
+        }
+      }
+    }
+
+    if (schema.propertyNames !== undefined) {
+      for (const key of Object.keys(data)) {
+        const nameErrors = validateAgainstSchema(key, schema.propertyNames as SchemaLike, path, ctx);
+        if (nameErrors.length > 0) {
+          errors.push({
+            path,
+            message: `Property name "${key}" is invalid`,
+            keyword: 'propertyNames',
+            params: { propertyName: key },
+          });
+        }
+      }
+    }
+
+    if (schema.dependencies !== undefined) {
+      for (const [key, dependency] of Object.entries(schema.dependencies)) {
+        if (!hasOwn(data, key)) continue;
+        if (Array.isArray(dependency)) {
+          for (const required of dependency) {
+            if (!hasOwn(data, required)) {
+              errors.push({
+                path,
+                message: `Property "${required}" is required when "${key}" is present`,
+                keyword: 'dependencies',
+                params: { property: key, missingProperty: required },
+              });
+            }
+          }
+        } else {
+          errors.push(...validateAgainstSchema(data, dependency as SchemaLike, path, ctx));
         }
       }
     }
 
     if (schema.additionalProperties !== undefined) {
-      const propKeys = schema.properties ? Object.keys(schema.properties) : [];
       const patternKeys = schema.patternProperties ? Object.keys(schema.patternProperties) : [];
 
       for (const key of Object.keys(data)) {
-        const isProp = propKeys.includes(key);
+        const isProp = schema.properties !== undefined && hasOwn(schema.properties, key);
         const isPattern = patternKeys.some(p => getRegex(p).test(key));
 
         // Check if this key is NOT in properties and NOT in patternProperties
@@ -353,7 +462,7 @@ function validateAgainstSchema(
               params: { additionalProperty: key },
             });
           } else if (isObject(schema.additionalProperties)) {
-            errors.push(...validateAgainstSchema(data[key], schema.additionalProperties, `${path}/${key}`));
+            errors.push(...validateAgainstSchema(data[key], schema.additionalProperties, childPath(path, key), ctx));
           }
         }
       }
@@ -363,7 +472,7 @@ function validateAgainstSchema(
       for (const key of Object.keys(data)) {
         for (const [pattern, patternSchema] of Object.entries(schema.patternProperties)) {
           if (getRegex(pattern).test(key)) {
-            errors.push(...validateAgainstSchema(data[key], patternSchema, `${path}/${key}`));
+            errors.push(...validateAgainstSchema(data[key], patternSchema as SchemaLike, childPath(path, key), ctx));
           }
         }
       }
@@ -374,7 +483,7 @@ function validateAgainstSchema(
     for (let i = 0; i < schema.allOf.length; i++) {
       const subSchema = schema.allOf[i];
       if (subSchema) {
-        errors.push(...validateAgainstSchema(data, subSchema, path));
+        errors.push(...validateAgainstSchema(data, subSchema as SchemaLike, path, ctx));
       }
     }
   }
@@ -384,7 +493,7 @@ function validateAgainstSchema(
     let anyValid = false;
 
     for (const subSchema of schema.anyOf) {
-      const subErrors = validateAgainstSchema(data, subSchema, path);
+      const subErrors = validateAgainstSchema(data, subSchema as SchemaLike, path, ctx);
       anyOfErrors.push(subErrors);
       if (subErrors.length === 0) {
         anyValid = true;
@@ -405,7 +514,7 @@ function validateAgainstSchema(
     let matchCount = 0;
 
     for (const subSchema of schema.oneOf) {
-      const subErrors = validateAgainstSchema(data, subSchema, path);
+      const subErrors = validateAgainstSchema(data, subSchema as SchemaLike, path, ctx);
       if (subErrors.length === 0) {
         matchCount++;
       }
@@ -422,7 +531,7 @@ function validateAgainstSchema(
   }
 
   if (schema.not !== undefined) {
-    const notErrors = validateAgainstSchema(data, schema.not, path);
+    const notErrors = validateAgainstSchema(data, schema.not as SchemaLike, path, ctx);
     if (notErrors.length === 0) {
       errors.push({
         path,
@@ -434,16 +543,16 @@ function validateAgainstSchema(
 
   if (schema.if !== undefined) {
     // Evaluate the 'if' schema
-    const ifErrors = validateAgainstSchema(data, schema.if, path);
+    const ifErrors = validateAgainstSchema(data, schema.if as SchemaLike, path, ctx);
     const ifValid = ifErrors.length === 0;
 
     // If 'if' is valid and 'then' exists, validate against 'then'
     if (ifValid && schema.then !== undefined) {
-      errors.push(...validateAgainstSchema(data, schema.then, path));
+      errors.push(...validateAgainstSchema(data, schema.then as SchemaLike, path, ctx));
     }
     // If 'if' is NOT valid and 'else' exists, validate against 'else'
     else if (!ifValid && schema.else !== undefined) {
-      errors.push(...validateAgainstSchema(data, schema.else, path));
+      errors.push(...validateAgainstSchema(data, schema.else as SchemaLike, path, ctx));
     }
   }
 

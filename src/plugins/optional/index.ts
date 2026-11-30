@@ -26,8 +26,8 @@ import { immutablePlugin } from './immutable.plugin';
  * import { json } from '@oxog/json';
  * import { preset } from '@oxog/json/plugins';
  *
- * // Load all plugins
- * json.use(preset.full);
+ * // Load all plugins (spreading is optional)
+ * json.use(...preset.full);
  *
  * // Load minimal plugins
  * json.use(preset.minimal);
@@ -99,5 +99,16 @@ export const preset = {
   streaming: [
     streamPlugin,
     immutablePlugin,
+  ] as JsonPlugin<unknown>[],
+
+  /**
+   * Data processing plugins
+   * Includes: transform, diff, patch, stream
+   */
+  processing: [
+    transformPlugin,
+    diffPlugin,
+    patchPlugin,
+    streamPlugin,
   ] as JsonPlugin<unknown>[],
 };

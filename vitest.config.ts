@@ -10,21 +10,23 @@ export default defineConfig({
       reporter: ['text', 'json', 'lcov'],
       exclude: [
         'node_modules/',
+        'scripts/',
         'tests/',
         'website/',
         'examples/',
         'mcp-server/',
         '*.config.*',
         'dist/',
+        // The CLI is exercised end-to-end against the packed build by
+        // tests/package/cli.mjs (npm run test:package).
         'src/cli/',
         'src/types.ts',
-        'src/plugins/optional/stream.plugin.ts',
       ],
       thresholds: {
-        lines: 80,
-        functions: 80,
-        branches: 80,
-        statements: 80,
+        lines: 95,
+        functions: 99,
+        branches: 90,
+        statements: 95,
       },
     },
   },

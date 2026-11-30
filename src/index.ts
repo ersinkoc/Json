@@ -7,6 +7,7 @@ export * from './types';
 export * from './errors';
 export * from './kernel';
 export * from './utils';
+export { VERSION } from './version';
 
 /**
  * Default JSON kernel instance with core plugins pre-loaded

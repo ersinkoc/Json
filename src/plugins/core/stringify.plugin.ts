@@ -2,73 +2,105 @@ import type { JsonKernel, JsonPlugin, StringifyOptions } from '../../types';
 import { CircularReferenceError } from '../../errors';
 import { isArray } from '../../utils';
 
+// Characters that need escaping: quote, backslash, C0 controls and surrogates
+// (lone surrogates are escaped like ES2019 well-formed JSON.stringify).
+// eslint-disable-next-line no-control-regex
+const NEEDS_ESCAPE = /["\\\u0000-\u001f\ud800-\udfff]/;
+
+type Replacer = (this: unknown, key: string, value: unknown) => unknown;
+
 class Stringifier {
-  private seen: WeakMap<object, number> = new WeakMap();
-  private path: object[] = [];
+  /** Objects currently being serialized (ancestors only), for cycle detection. */
+  private stack = new Set<object>();
+  private keyPath: string[] = [];
   private indent: string;
   private currentIndent = '';
   private circular: string | false;
-  private replacer?: ((key: string, value: unknown) => unknown) | undefined;
+  private replacer?: Replacer | undefined;
   private sortKeys: boolean;
 
   constructor(options: StringifyOptions = {}) {
-    this.indent = typeof options.indent === 'number' 
-      ? ' '.repeat(options.indent) 
-      : options.indent ?? '';
+    this.indent =
+      typeof options.indent === 'number'
+        ? ' '.repeat(Math.max(0, options.indent))
+        : (options.indent ?? '');
     this.circular = options.circular ?? false;
     this.replacer = options.replacer;
     this.sortKeys = options.sortKeys ?? false;
   }
 
   stringify(value: unknown): string {
-    const result = this.process('', value);
-    return result;
+    const holder: Record<string, unknown> = { '': value };
+    return this.process(holder, '', value) ?? 'null';
   }
 
-  private process(key: string, value: unknown): string {
+  /**
+   * Applies `toJSON` and the replacer (like JSON.stringify), then serializes.
+   * Returns `undefined` for values JSON cannot represent (functions, symbols,
+   * undefined) so object members can be omitted.
+   */
+  private process(holder: unknown, key: string, value: unknown): string | undefined {
+    if (
+      value !== null &&
+      (typeof value === 'object' || typeof value === 'bigint') &&
+      typeof (value as { toJSON?: unknown }).toJSON === 'function'
+    ) {
+      value = (value as { toJSON: (key: string) => unknown }).toJSON(key);
+    }
     if (this.replacer) {
-      value = this.replacer(key, value);
+      value = this.replacer.call(holder, key, value);
     }
 
-    // Combine null and undefined checks
-    if (value === null || value === undefined) return 'null';
+    if (value === null) return 'null';
 
     switch (typeof value) {
       case 'string':
         return this.stringifyString(value);
       case 'number':
-        if (!Number.isFinite(value)) return 'null';
-        return String(value);
+        return Number.isFinite(value) ? String(value) : 'null';
       case 'boolean':
         return value ? 'true' : 'false';
       case 'bigint':
+        // Emitted as a bare JSON number (JSON.stringify would throw).
         return String(value);
       case 'object':
-        return this.stringifyObject(value);
+        return this.stringifyObject(value, key);
       default:
-        return 'null';
+        // undefined, function, symbol
+        return undefined;
     }
   }
 
   private stringifyString(str: string): string {
+    if (!NEEDS_ESCAPE.test(str)) {
+      return '"' + str + '"';
+    }
     const chars: string[] = ['"'];
     for (let i = 0; i < str.length; i++) {
-      const ch = str[i];
       const code = str.charCodeAt(i);
-
-      switch (ch) {
-        case '"': chars.push('\\"'); break;
-        case '\\': chars.push('\\\\'); break;
-        case '\b': chars.push('\\b'); break;
-        case '\f': chars.push('\\f'); break;
-        case '\n': chars.push('\\n'); break;
-        case '\r': chars.push('\\r'); break;
-        case '\t': chars.push('\\t'); break;
+      switch (code) {
+        case 0x22: chars.push('\\"'); break;
+        case 0x5c: chars.push('\\\\'); break;
+        case 0x08: chars.push('\\b'); break;
+        case 0x0c: chars.push('\\f'); break;
+        case 0x0a: chars.push('\\n'); break;
+        case 0x0d: chars.push('\\r'); break;
+        case 0x09: chars.push('\\t'); break;
         default:
           if (code < 0x20) {
-            chars.push(`\\u${code.toString(16).padStart(4, '0')}`);
-          } else if (ch) {
-            chars.push(ch);
+            chars.push('\\u' + code.toString(16).padStart(4, '0'));
+          } else if (code >= 0xd800 && code <= 0xdbff) {
+            const next = str.charCodeAt(i + 1);
+            if (next >= 0xdc00 && next <= 0xdfff) {
+              chars.push(str[i]! + str[i + 1]!);
+              i++;
+            } else {
+              chars.push('\\u' + code.toString(16));
+            }
+          } else if (code >= 0xdc00 && code <= 0xdfff) {
+            chars.push('\\u' + code.toString(16));
+          } else {
+            chars.push(str[i]!);
           }
       }
     }
@@ -76,81 +108,64 @@ class Stringifier {
     return chars.join('');
   }
 
-  private checkCircular(obj: object): string | null {
-    if (this.seen.has(obj)) {
+  private stringifyObject(value: object, key: string): string {
+    if (this.stack.has(value)) {
       if (this.circular === false) {
-        throw new CircularReferenceError({ path: this.getPathString() });
+        throw new CircularReferenceError({ path: this.getPathString(key) });
       }
-      return this.circular;
-    }
-    this.seen.set(obj, this.path.length);
-    return null;
-  }
-
-  private getPathString(): string {
-    return this.path.map(p => {
-      if (isArray(p)) return '[...]';
-      return '.' + Object.keys(p)[0];
-    }).join('');
-  }
-
-  private stringifyObject(value: object): string {
-    if (isArray(value)) {
-      return this.stringifyArray(value);
+      return this.stringifyString(this.circular);
     }
 
-    if (value instanceof Date) {
-      return this.stringifyString(value.toISOString());
+    if (
+      value instanceof Number ||
+      value instanceof String ||
+      value instanceof Boolean
+    ) {
+      return this.process(undefined, key, value.valueOf()) ?? 'null';
     }
-
     if (value instanceof Error) {
       return this.stringifyString(value.message);
     }
-
     if (value instanceof RegExp) {
       return this.stringifyString(value.toString());
     }
 
-    if (value instanceof Map || value instanceof Set) {
-      const arr = Array.from(value);
-      return this.stringifyArray(arr);
+    this.stack.add(value);
+    this.keyPath.push(key);
+    try {
+      if (isArray(value)) {
+        return this.stringifyArray(value);
+      }
+      if (value instanceof Map || value instanceof Set) {
+        return this.stringifyArray(Array.from(value));
+      }
+      return this.stringifyPlainObject(value as Record<string, unknown>);
+    } finally {
+      this.stack.delete(value);
+      this.keyPath.pop();
     }
+  }
 
-    return this.stringifyPlainObject(value as Record<string, unknown>);
+  private getPathString(key: string): string {
+    return [...this.keyPath.slice(1), key].map((k) => '.' + k).join('') || '.';
   }
 
   private stringifyArray(arr: unknown[]): string {
-    const circularResult = this.checkCircular(arr);
-    if (circularResult !== null) {
-      return this.stringifyString(circularResult);
-    }
-
-    this.path.push(arr);
-
     if (arr.length === 0) {
-      this.path.pop();
       return '[]';
     }
 
     const hasIndent = this.indent.length > 0;
+    const previousIndent = this.currentIndent;
+    if (hasIndent) this.currentIndent += this.indent;
     const items: string[] = [];
 
     for (let i = 0; i < arr.length; i++) {
-      let item = arr[i];
-      if (this.replacer) {
-        item = this.replacer(String(i), item);
-      }
-      if (hasIndent) {
-        this.currentIndent += this.indent;
-      }
-      const str = this.stringifyValue(String(i), item);
-      if (hasIndent) {
-        this.currentIndent = this.currentIndent.slice(0, -this.indent.length);
-      }
-      items.push((hasIndent ? '\n' + this.currentIndent + this.indent : '') + str);
+      const str = this.process(arr, String(i), arr[i]) ?? 'null';
+      items.push((hasIndent ? '\n' + this.currentIndent : '') + str);
     }
 
-    this.path.pop();
+    this.currentIndent = previousIndent;
 
     if (hasIndent) {
       return '[' + items.join(',') + '\n' + this.currentIndent + ']';
@@ -159,16 +174,8 @@ class Stringifier {
   }
 
   private stringifyPlainObject(obj: Record<string, unknown>): string {
-    const circularResult = this.checkCircular(obj);
-    if (circularResult !== null) {
-      return this.stringifyString(circularResult);
-    }
-
-    this.path.push(obj);
-
     const keys = Object.keys(obj);
     if (keys.length === 0) {
-      this.path.pop();
       return '{}';
     }
 
@@ -177,27 +184,23 @@ class Stringifier {
     }
 
     const hasIndent = this.indent.length > 0;
+    const previousIndent = this.currentIndent;
+    if (hasIndent) this.currentIndent += this.indent;
     const items: string[] = [];
 
     for (const key of keys) {
-      let value = obj[key];
-      if (this.replacer) {
-        value = this.replacer(key, value);
-      }
-      if (value === undefined) continue;
-
-      if (hasIndent) {
-        this.currentIndent += this.indent;
-      }
-      const keyStr = this.stringifyString(key);
-      const valueStr = this.stringifyValue(key, value);
-      if (hasIndent) {
-        this.currentIndent = this.currentIndent.slice(0, -this.indent.length);
-      }
-      items.push((hasIndent ? '\n' + this.currentIndent + this.indent : '') + keyStr + ':' + (hasIndent ? ' ' : '') + valueStr);
+      const valueStr = this.process(obj, key, obj[key]);
+      if (valueStr === undefined) continue;
+      items.push(
+        (hasIndent ? '\n' + this.currentIndent : '') +
+          this.stringifyString(key) +
+          ':' +
+          (hasIndent ? ' ' : '') +
+          valueStr,
+      );
     }
 
-    this.path.pop();
+    this.currentIndent = previousIndent;
 
     if (items.length === 0) {
       return '{}';
@@ -207,27 +210,6 @@ class Stringifier {
       return '{' + items.join(',') + '\n' + this.currentIndent + '}';
     }
     return '{' + items.join(',') + '}';
-  }
-
-  private stringifyValue(_key: string, value: unknown): string {
-    if (value === null) return 'null';
-    if (value === undefined) return 'null';
-
-    switch (typeof value) {
-      case 'string':
-        return this.stringifyString(value);
-      case 'number':
-        if (!Number.isFinite(value)) return 'null';
-        return String(value);
-      case 'boolean':
-        return value ? 'true' : 'false';
-      case 'bigint':
-        return String(value);
-      case 'object':
-        return this.stringifyObject(value);
-      default:
-        return 'null';
-    }
   }
 }
 

@@ -44,11 +44,9 @@ export function createPreset(plugins: JsonPlugin[]): JsonPlugin {
   };
 }
 
-export const preset = {
-  minimal: createPreset([transformPlugin, repairPlugin]),
-  full: createPreset(optionalPlugins),
-  validation: createPreset([schemaPlugin, typePlugin]),
-  processing: createPreset([transformPlugin, diffPlugin, patchPlugin, streamPlugin]),
-};
+// `preset` (arrays of plugins, usable as json.use(...preset.full) or
+// json.use(preset.full)) is re-exported from './optional'. A second, conflicting
+// `preset` object used to be defined here and shadowed it, so the README's
+// spread form threw and preset.manipulation/formats/streaming were undefined.
 
 export { createPreset as createCustomPreset };

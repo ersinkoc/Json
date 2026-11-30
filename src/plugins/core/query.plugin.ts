@@ -1,12 +1,11 @@
 import type { JsonKernel, JsonPlugin, PathSegment } from '../../types';
-import { parsePath } from '../../utils/path-parser';
-import { deepClone } from '../../utils/deep-clone';
+import { parsePath, stringifyPath } from '../../utils/path-parser';
 import { isObject, isArray, isUndefined } from '../../utils/type-checks';
+import { hasOwn, setOwn } from '../../utils/safe';
+import { deepClone } from '../../utils/deep-clone';
 
 // Cached regex for numeric string detection
 const NUMERIC_REGEX = /^\d+$/;
-// Cached regex for safe identifier detection
-const SAFE_IDENTIFIER_REGEX = /[a-zA-Z_$][a-zA-Z0-9_$]*/;
 
 // Path segment cache to avoid re-parsing the same paths
 const pathCache = new Map<string, PathSegment[]>();
@@ -18,112 +17,95 @@ function getCachedSegments(path: string): PathSegment[] {
     // Limit cache size to prevent memory issues
     if (pathCache.size > 1000) {
       const firstKey = pathCache.keys().next().value;
-      if (firstKey) pathCache.delete(firstKey);
+      if (firstKey !== undefined) pathCache.delete(firstKey);
     }
     pathCache.set(path, segments);
   }
   return segments;
 }
 
-function getByPath(value: unknown, segments: PathSegment[]): unknown {
-  let current = value;
+function toIndex(segment: PathSegment): number {
+  if (typeof segment === 'number') return segment;
+  return NUMERIC_REGEX.test(segment) ? parseInt(segment, 10) : -1;
+}
 
-  for (const segment of segments) {
-    if (current === null || current === undefined) {
-      return undefined;
+/**
+ * Resolves one step. Only own properties are followed, so `constructor`,
+ * `__proto__`, `toString`, ... are never read from the prototype chain.
+ */
+function step(current: unknown, segment: PathSegment): { found: boolean; value: unknown } {
+  if (isArray(current)) {
+    const index = toIndex(segment);
+    if (index >= 0 && index < current.length) {
+      return { found: true, value: current[index] };
     }
-
-    if (isArray(current)) {
-      if (typeof segment === 'number' || (typeof segment === 'string' && NUMERIC_REGEX.test(segment))) {
-        const index = typeof segment === 'number' ? segment : parseInt(segment, 10);
-        current = current[index];
-      } else {
-        return undefined;
-      }
-    } else if (isObject(current)) {
-      current = current[segment as string];
-    } else {
-      return undefined;
+    return { found: false, value: undefined };
+  }
+  if (isObject(current)) {
+    const key = String(segment);
+    if (hasOwn(current, key)) {
+      return { found: true, value: current[key] };
     }
   }
+  return { found: false, value: undefined };
+}
 
+function getByPath(value: unknown, segments: PathSegment[]): unknown {
+  let current = value;
+  for (const segment of segments) {
+    const next = step(current, segment);
+    if (!next.found) return undefined;
+    current = next.value;
+  }
   return current;
 }
 
-function setByPath(value: unknown, segments: PathSegment[], newValue: unknown): unknown {
-  if (segments.length === 0) {
-    return newValue;
+function hasByPath(value: unknown, segments: PathSegment[]): boolean {
+  let current = value;
+  for (const segment of segments) {
+    const next = step(current, segment);
+    if (!next.found) return false;
+    current = next.value;
   }
+  return true;
+}
 
-  const cloned = deepClone(value);
-
+function setByPath(value: unknown, segments: PathSegment[], newValue: unknown): unknown {
   function setRecursive(current: unknown, segs: PathSegment[]): unknown {
     if (segs.length === 0) {
       return newValue;
     }
 
-    const [segment, ...rest] = segs;
-    const isNumeric = typeof segment === 'number' || (typeof segment === 'string' && NUMERIC_REGEX.test(segment));
-    const index = typeof segment === 'number' ? segment : isNumeric ? parseInt(segment as string, 10) : -1;
+    const [segment, ...rest] = segs as [PathSegment, ...PathSegment[]];
+    const index = toIndex(segment);
 
-    if (isNumeric && index >= 0) {
-      const arr = isArray(current) ? [...current] : [];
-      if (rest.length === 0) {
-        arr[index] = newValue;
-      } else {
-        arr[index] = setRecursive(arr[index], rest);
+    // Existing arrays are indexed; a missing container is created as an array
+    // only when the segment is numeric. Existing objects keep numeric-looking
+    // keys as object keys (they are never converted into arrays).
+    if (isArray(current) || (index >= 0 && (current === null || current === undefined))) {
+      if (index < 0) {
+        return current;
       }
+      const arr = isArray(current) ? [...current] : [];
+      arr[index] = setRecursive(arr[index], rest);
       return arr;
     }
 
     if (isObject(current) || current === null || current === undefined) {
-      const obj = isObject(current) ? { ...current } : {};
-      if (rest.length === 0) {
-        (obj as Record<string, unknown>)[segment as string] = newValue;
-      } else {
-        (obj as Record<string, unknown>)[segment as string] = setRecursive(
-          (obj as Record<string, unknown>)[segment as string],
-          rest
-        );
+      const obj: Record<string, unknown> = {};
+      if (isObject(current)) {
+        for (const k of Object.keys(current)) setOwn(obj, k, current[k]);
       }
+      const key = String(segment);
+      setOwn(obj, key, setRecursive(hasOwn(obj, key) ? obj[key] : undefined, rest));
       return obj;
     }
 
     return current;
   }
 
-  return setRecursive(cloned, segments);
-}
-
-function hasByPath(value: unknown, segments: PathSegment[]): boolean {
-  let current = value;
-
-  for (const segment of segments) {
-    if (current === null || current === undefined) {
-      return false;
-    }
-
-    if (isArray(current)) {
-      if (typeof segment === 'number' || (typeof segment === 'string' && NUMERIC_REGEX.test(segment))) {
-        const index = typeof segment === 'number' ? segment : parseInt(segment, 10);
-        if (index < 0 || index >= current.length) {
-          return false;
-        }
-        current = current[index];
-      } else {
-        return false;
-      }
-    } else if (isObject(current)) {
-      if (!(segment as string in current)) {
-        return false;
-      }
-      current = current[segment as string];
-    } else {
-      return false;
-    }
-  }
-
-  return true;
+  // The result never shares structure with the input.
+  return setRecursive(deepClone(value), segments);
 }
 
 function removeByPath(value: unknown, segments: PathSegment[]): unknown {
@@ -131,71 +113,49 @@ function removeByPath(value: unknown, segments: PathSegment[]): unknown {
     return undefined;
   }
 
-  const cloned = deepClone(value);
-  
   function removeRecursive(current: unknown, segs: PathSegment[]): unknown {
-    if (segs.length === 0) {
-      return current;
-    }
-
-    const [segment, ...rest] = segs;
-
-    if (rest.length === 0) {
-      if (isArray(current)) {
-        const index = typeof segment === 'number' ? segment : parseInt(segment as string, 10);
-        if (!isNaN(index) && index >= 0 && index < current.length) {
-          return [...current.slice(0, index), ...current.slice(index + 1)];
-        }
-        return current;
-      }
-
-      if (isObject(current)) {
-        const result = { ...current };
-        delete result[segment as string];
-        return result;
-      }
-
+    const [segment, ...rest] = segs as [PathSegment, ...PathSegment[]];
+    const next = step(current, segment);
+    if (!next.found) {
+      // Nothing to remove: return the value unchanged (no keys are created).
       return current;
     }
 
     if (isArray(current)) {
-      const index = typeof segment === 'number' ? segment : parseInt(segment as string, 10);
-      if (!isNaN(index) && index >= 0 && index < current.length) {
-        const result = [...current];
-        result[index] = removeRecursive(result[index], rest);
-        return result;
+      const index = toIndex(segment);
+      if (rest.length === 0) {
+        return [...current.slice(0, index), ...current.slice(index + 1)];
       }
-      return current;
-    }
-
-    if (isObject(current)) {
-      const result = { ...current };
-      result[segment as string] = removeRecursive(result[segment as string], rest);
+      const result = [...current];
+      result[index] = removeRecursive(next.value, rest);
       return result;
     }
 
-    return current;
+    const obj = current as Record<string, unknown>;
+    const key = String(segment);
+    const result: Record<string, unknown> = {};
+    for (const k of Object.keys(obj)) {
+      if (k === key && rest.length === 0) continue;
+      setOwn(result, k, k === key ? removeRecursive(next.value, rest) : obj[k]);
+    }
+    return result;
   }
 
-  return removeRecursive(cloned, segments);
+  return removeRecursive(deepClone(value), segments);
 }
 
-function collectPaths(value: unknown, prefix: string = ''): string[] {
-  const paths: string[] = [];
-
-  if (prefix) {
-    paths.push(prefix);
+function collectPaths(value: unknown, prefix: PathSegment[] = [], paths: string[] = []): string[] {
+  if (prefix.length > 0) {
+    paths.push(stringifyPath(prefix));
   }
 
   if (isArray(value)) {
     for (let i = 0; i < value.length; i++) {
-      const path = prefix ? `${prefix}[${i}]` : `[${i}]`;
-      paths.push(...collectPaths(value[i], path));
+      collectPaths(value[i], [...prefix, i], paths);
     }
   } else if (isObject(value)) {
     for (const key of Object.keys(value)) {
-      const path = prefix ? (SAFE_IDENTIFIER_REGEX.test(key) ? `${prefix}.${key}` : `${prefix}["${key}"]`) : key;
-      paths.push(...collectPaths(value[key], path));
+      collectPaths(value[key], [...prefix, key], paths);
     }
   }
 
@@ -301,7 +261,7 @@ export function createQueryPlugin(): JsonPlugin {
        */
       kernel.register('paths', (obj: unknown): string[] => {
         return collectPaths(obj);
-      });
+      }, 'query');
     },
   };
 }

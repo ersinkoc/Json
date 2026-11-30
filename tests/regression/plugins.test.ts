@@ -1,0 +1,272 @@
+import { describe, it, expect, vi } from 'vitest';
+import { Readable } from 'node:stream';
+import { readFileSync } from 'node:fs';
+import { createJson } from '../../src/kernel';
+import { corePlugins, preset, parsePlugin, createPreset } from '../../src/plugins';
+import { schemaPlugin } from '../../src/plugins/optional/schema.plugin';
+import { repairPlugin } from '../../src/plugins/optional/repair.plugin';
+import { json5Plugin } from '../../src/plugins/optional/json5.plugin';
+import { typePlugin } from '../../src/plugins/optional/type.plugin';
+import { streamPlugin } from '../../src/plugins/optional/stream.plugin';
+import { JsonParseError, MaxDepthError, PluginError } from '../../src/errors';
+import { VERSION } from '../../src/version';
+import type { JsonPlugin } from '../../src/types';
+
+const json = createJson();
+json.use(corePlugins, schemaPlugin, repairPlugin, json5Plugin, typePlugin, streamPlugin);
+
+describe('schema', () => {
+  it('resolves local $ref (definitions, $defs, recursive) instead of accepting everything', () => {
+    const schema = {
+      definitions: { n: { type: 'number' } },
+      $defs: { node: { type: 'object', properties: { next: { $ref: '#/$defs/node' }, v: { $ref: '#/definitions/n' } } } },
+      properties: { a: { $ref: '#/definitions/n' }, tree: { $ref: '#/$defs/node' } },
+    };
+    expect(json.validate({ a: 1 }, schema).valid).toBe(true);
+    expect(json.validate({ a: 'x' }, schema).valid).toBe(false);
+    expect(json.validate({ tree: { next: { next: { v: 1 } } } }, schema).valid).toBe(true);
+    expect(json.validate({ tree: { next: { next: { v: 'bad' } } } }, schema).errors[0]?.path).toBe('/tree/next/next/v');
+  });
+
+  it('fails closed on unresolvable or looping $ref', () => {
+    const r = json.validate(1, { $ref: 'https://example.com/schema.json' });
+    expect(r.valid).toBe(false);
+    expect(r.errors[0]?.keyword).toBe('$ref');
+    expect(json.validate(1, { $ref: '#/nope' }).valid).toBe(false);
+    expect(json.validate(1, { $ref: '#' }).valid).toBe(false);
+  });
+
+  it('compares enum/const/uniqueItems structurally', () => {
+    expect(json.validate({ a: 1 }, { enum: [{ a: 1 }] }).valid).toBe(true);
+    expect(json.validate([1, 2], { const: [1, 2] }).valid).toBe(true);
+    expect(json.validate([1, 3], { const: [1, 2] }).valid).toBe(false);
+    expect(json.validate([{ a: 1, b: 2 }, { b: 2, a: 1 }], { uniqueItems: true }).valid).toBe(false);
+    expect(json.validate([{ a: 1 }, { a: 2 }], { uniqueItems: true }).valid).toBe(true);
+  });
+
+  it('multipleOf tolerates floating point representation', () => {
+    expect(json.validate(0.3, { multipleOf: 0.1 }).valid).toBe(true);
+    expect(json.validate(19.99, { multipleOf: 0.01 }).valid).toBe(true);
+    expect(json.validate(0.35, { multipleOf: 0.1 }).valid).toBe(false);
+    expect(json.validate(7, { multipleOf: 2 }).valid).toBe(false);
+  });
+
+  it('tuple items + additionalItems, boolean schemas, propertyNames, dependencies', () => {
+    const tuple = { items: [{ type: 'string' }, { type: 'number' }] };
+    expect(json.validate(['a', 1, 'extra'], tuple).valid).toBe(true);
+    expect(json.validate(['a', 1, 'extra'], { ...tuple, additionalItems: false }).valid).toBe(false);
+    expect(json.validate(['a', 1, 2], { ...tuple, additionalItems: { type: 'number' } }).valid).toBe(true);
+    expect(json.validate({ a: 1 }, { properties: { a: false as never } }).valid).toBe(false);
+    expect(json.validate({ a: 1 }, { properties: { a: true as never } }).valid).toBe(true);
+    expect(json.validate({ Bad: 1 }, { propertyNames: { pattern: '^[a-z]+$' } }).valid).toBe(false);
+    expect(json.validate({ card: 1 }, { dependencies: { card: ['billing'] } }).valid).toBe(false);
+    expect(json.validate({ card: 1, billing: 2 }, { dependencies: { card: ['billing'] } }).valid).toBe(true);
+    expect(json.validate({ card: 1 }, { dependencies: { card: { required: ['zip'] } } }).valid).toBe(false);
+  });
+
+  it('validates the uri format', () => {
+    expect(json.validate('https://example.com/a?b=1', { format: 'uri' }).valid).toBe(true);
+    expect(json.validate('not a uri', { format: 'uri' }).valid).toBe(false);
+  });
+
+  it('escapes JSON Pointer error paths', () => {
+    const r = json.validate({ 'a/b': 'x' }, { properties: { 'a/b': { type: 'number' } } });
+    expect(r.errors[0]?.path).toBe('/a~1b');
+  });
+});
+
+describe('repair', () => {
+  it('does not touch commas, brackets or slashes inside strings', () => {
+    expect(JSON.parse(json.repair('{"a": "x,}", "b": "[1,]",}'))).toEqual({ a: 'x,}', b: '[1,]' });
+    expect(JSON.parse(json.repair("{url: 'http://a.com/*x*/', n: 1,}"))).toEqual({ url: 'http://a.com/*x*/', n: 1 });
+  });
+
+  it('escapes double quotes inside single-quoted strings', () => {
+    expect(JSON.parse(json.repair(`{'a': 'say "hi"', 'b': 'it\\'s'}`))).toEqual({ a: 'say "hi"', b: "it's" });
+  });
+
+  it('runs in linear time on large inputs', () => {
+    const input = '[' + Array(200_000).fill('true').join(',') + ',]';
+    const start = performance.now();
+    const out = json.repair(input);
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(JSON.parse(out)).toHaveLength(200_000);
+  });
+
+  it('README example produces valid JSON', () => {
+    expect(JSON.parse(json.repair('{name: "test", items: [1, 2, 3,],}'))).toEqual({ name: 'test', items: [1, 2, 3] });
+  });
+});
+
+describe('json5', () => {
+  it('parses signed specials and validates numbers/escapes', () => {
+    expect(json.parse5('+Infinity')).toBe(Infinity);
+    expect(json.parse5('-Infinity')).toBe(-Infinity);
+    expect(json.parse5('+NaN')).toBeNaN();
+    expect(json.parse5('[.5, 5., +1, -0x1F, 1e3, 0xff]')).toEqual([0.5, 5, 1, -31, 1000, 255]);
+    for (const bad of ['+', '-', '1e', '0x', '1.2.3', '"\\u12"', '"\\xZZ"', '"a\nb"', '1 /* open', '[1,,2]']) {
+      expect(() => json.parse5(bad), bad).toThrow(JsonParseError);
+    }
+  });
+
+  it('bounds nesting depth', () => {
+    expect(() => json.parse5('['.repeat(100_000))).toThrow(MaxDepthError);
+    expect(() => json.parse5('[[[1]]]', { maxDepth: 2 })).toThrow(MaxDepthError);
+    expect(json.parse5('[[[1]]]', { maxDepth: 3 })).toEqual([[[1]]]);
+  });
+
+  it('README example', () => {
+    const text = `
+{
+  // Comments allowed
+  name: 'Unquoted keys',
+  items: [1, 2, 3,],  // Trailing comma
+}
+`;
+    expect(json.parse5(text)).toEqual({ name: 'Unquoted keys', items: [1, 2, 3] });
+  });
+});
+
+describe('type inference', () => {
+  it('quotes non-identifier keys as valid TypeScript', () => {
+    const out = json.infer({ "it's": 1, 'a"b': 2, ok: 3 }, { name: 'T' });
+    expect(out).toBe(`interface T {\n  "it's": number;\n  "a\\"b": number;\n  ok: number;\n}`);
+  });
+});
+
+describe('kernel', () => {
+  it('unload removes the methods immediately', () => {
+    const k = createJson();
+    k.use(parsePlugin);
+    expect(k.parse('1')).toBe(1);
+    k.unload('parse');
+    expect(k.has('parse')).toBe(false);
+    expect(k.parse).toBeUndefined();
+  });
+
+  it('re-registering a method is visible immediately', () => {
+    const k = createJson();
+    k.register('m', () => 1);
+    expect(k.m()).toBe(1);
+    k.register('m', () => 2);
+    expect(k.m()).toBe(2);
+    k.unregister('m');
+    expect(k.m).toBeUndefined();
+  });
+
+  it('accepts preset arrays with or without spreading', () => {
+    const a = createJson();
+    a.use(...preset.full);
+    const b = createJson();
+    b.use(preset.full);
+    for (const k of [a, b]) {
+      for (const m of ['query', 'merge', 'diff', 'patch', 'validate', 'repair', 'parse5', 'infer', 'freeze', 'stream']) {
+        expect(k.has(m), m).toBe(true);
+      }
+    }
+    for (const name of ['minimal', 'validation', 'manipulation', 'formats', 'streaming', 'processing'] as const) {
+      expect(Array.isArray(preset[name]), name).toBe(true);
+    }
+    const custom = createJson();
+    custom.use(createPreset([parsePlugin]));
+    expect(custom.parse('[1]')).toEqual([1]);
+  });
+
+  it('rejects invalid plugins with PluginError', () => {
+    const k = createJson();
+    expect(() => k.use({} as JsonPlugin)).toThrow(PluginError);
+  });
+
+  it('reports plugin reinstall failures instead of swallowing them', () => {
+    const onError = vi.fn();
+    const k = createJson({ onError });
+    let calls = 0;
+    const flaky: JsonPlugin = {
+      name: 'flaky',
+      version: '1.0.0',
+      install(kernel) {
+        if (calls++ > 0) throw new Error('boom');
+        kernel.register('f', () => 1);
+      },
+    };
+    k.use(parsePlugin, flaky);
+    k.unload('parse');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]![0]).toBeInstanceOf(PluginError);
+  });
+});
+
+describe('stream', () => {
+  async function collect(iter: AsyncIterable<unknown>): Promise<unknown[]> {
+    const out: unknown[] = [];
+    for await (const v of iter) out.push(v);
+    return out;
+  }
+
+  it('parses values that span chunk boundaries', async () => {
+    const chunks = ['{"a":', '1}{"b"', ':[1,', '2]}', ' [3', ']\n{"s":"}{\\""}'];
+    expect(await collect(json.stream.parse(Readable.from(chunks.map((c) => Buffer.from(c)))))).toEqual([
+      { a: 1 },
+      { b: [1, 2] },
+      [3],
+      { s: '}{"' },
+    ]);
+  });
+
+  it('handles multi-byte characters split across chunks (web streams too)', async () => {
+    const bytes = Buffer.from('{"e":"é😀"}\n{"x":1}\n');
+    const web = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const b of bytes) controller.enqueue(new Uint8Array([b]));
+        controller.close();
+      },
+    });
+    expect(await collect(json.stream.parseLines(web))).toEqual([{ e: 'é😀' }, { x: 1 }]);
+  });
+
+  it('throws on invalid input by default, skips with skipInvalid', async () => {
+    const lines = () => Readable.from(['{"a":1}\n{oops\n{"b":2}']);
+    await expect(collect(json.stream.parseLines(lines()))).rejects.toThrow(/line 2/);
+    expect(await collect(json.stream.parseLines(lines(), { skipInvalid: true }))).toEqual([{ a: 1 }, { b: 2 }]);
+    const values = () => Readable.from(['{"a":1}{"b":}{"c":3}']);
+    await expect(collect(json.stream.parse(values()))).rejects.toThrow(JsonParseError);
+    expect(await collect(json.stream.parse(values(), { skipInvalid: true }))).toEqual([{ a: 1 }, { c: 3 }]);
+    await expect(collect(json.stream.parse(Readable.from(['{"a":'])))).rejects.toThrow(/end of stream/);
+  });
+
+  it('stringify / stringifyLines write to Node and web streams', async () => {
+    const { Writable } = await import('node:stream');
+    const chunks: string[] = [];
+    const node = new Writable({
+      write(chunk, _enc, cb) {
+        chunks.push(String(chunk));
+        cb();
+      },
+    });
+    await json.stream.stringify({ a: [1] }, node);
+    await json.stream.stringifyLines([{ a: 1 }, 2], node);
+    expect(chunks.join('')).toBe('{\n  "a": [\n    1\n  ]\n}{"a":1}\n2\n');
+
+    const received: Uint8Array[] = [];
+    const web = () => new WritableStream<Uint8Array>({ write(c) { received.push(c); } });
+    await json.stream.stringify([1, 2], web());
+    await json.stream.stringifyLines([{ b: 2 }], web());
+    expect(Buffer.concat(received).toString()).toBe('[\n  1,\n  2\n]{"b":2}\n');
+  });
+
+  it('propagates source stream errors instead of hanging or truncating silently', async () => {
+    const source = new Readable({ read() {} });
+    setTimeout(() => {
+      source.push('{"a":1}\n');
+      source.destroy(new Error('boom'));
+    }, 5);
+    await expect(collect(json.stream.parseLines(source))).rejects.toThrow('boom');
+  });
+});
+
+describe('version', () => {
+  it('VERSION matches package.json', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+    expect(VERSION).toBe(pkg.version);
+  });
+});

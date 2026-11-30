@@ -5,8 +5,13 @@ import type {
   ParseOptions,
   JsonResult,
 } from "../../types";
-import { JsonParseError, MaxDepthError, JsonError } from "../../errors";
-import { isObject, isArray } from "../../utils";
+import {
+  JsonParseError,
+  MaxDepthError,
+  MaxLengthError,
+  JsonError,
+} from "../../errors";
+import { isObject, isArray, setOwn } from "../../utils";
 
 const DEFAULT_MAX_DEPTH = 512;
 const DEFAULT_MAX_LENGTH = 10 * 1024 * 1024;
@@ -24,11 +29,13 @@ class Parser {
   }
 
   parse(text: string): JsonValue {
-    if (text.length > this.maxLength) {
+    if (typeof text !== "string") {
       throw new JsonParseError(
-        `Input length ${text.length} exceeds maximum ${this.maxLength}`,
-        { input: text.slice(0, 100) },
+        `Expected a string to parse, got ${text === null ? "null" : typeof text}`,
       );
+    }
+    if (text.length > this.maxLength) {
+      throw new MaxLengthError(text.length, this.maxLength);
     }
 
     this.text = text;
@@ -132,7 +139,9 @@ class Parser {
       this.skipWhitespace();
 
       const value = this.parseValue();
-      obj[key] = value;
+      // setOwn: a "__proto__" key becomes an own property (as with JSON.parse)
+      // instead of replacing the prototype of the result.
+      setOwn(obj, key, value);
 
       this.skipWhitespace();
       const next = this.peek();
@@ -196,15 +205,21 @@ class Parser {
     let i = this.pos;
 
     while (i < this.text.length) {
-      const ch = this.text[i];
+      const code = this.text.charCodeAt(i);
 
-      if (ch === '"') {
+      if (code === 0x22 /* " */) {
         result += this.text.slice(this.pos, i);
         this.pos = i + 1;
         return result;
       }
 
-      if (ch === "\\") {
+      if (code < 0x20) {
+        // RFC 8259 §7: control characters must be escaped inside strings.
+        this.pos = i;
+        throw this.createError("Unescaped control character in string");
+      }
+
+      if (code === 0x5c /* \\ */) {
         result += this.text.slice(this.pos, i);
         this.pos = i + 1;
         result += this.parseEscape();
@@ -329,21 +344,42 @@ class Parser {
   }
 }
 
+/**
+ * Applies a reviver with the same semantics as `JSON.parse`: values are
+ * visited bottom-up, the reviver is called with the holder as `this`, and
+ * returning `undefined` deletes the property.
+ */
 function applyReviver(
   value: unknown,
-  reviver: (key: string, value: unknown) => unknown,
-  key: string = "",
+  reviver: (this: unknown, key: string, value: unknown) => unknown,
 ): unknown {
-  if (isArray(value)) {
-    for (let i = 0; i < value.length; i++) {
-      value[i] = applyReviver(value[i], reviver, String(i));
+  const root: Record<string, unknown> = {};
+  setOwn(root, "", value);
+  return walk(root, "");
+
+  function walk(holder: Record<string, unknown>, key: string): unknown {
+    const val = holder[key];
+    if (isArray(val)) {
+      for (let i = 0; i < val.length; i++) {
+        const revived = walk(val as unknown as Record<string, unknown>, String(i));
+        if (revived === undefined) {
+          delete val[i];
+        } else {
+          val[i] = revived;
+        }
+      }
+    } else if (isObject(val)) {
+      for (const k of Object.keys(val)) {
+        const revived = walk(val, k);
+        if (revived === undefined) {
+          delete val[k];
+        } else {
+          setOwn(val, k, revived);
+        }
+      }
     }
-  } else if (isObject(value)) {
-    for (const k of Object.keys(value)) {
-      value[k] = applyReviver(value[k], reviver, k) as JsonValue;
-    }
+    return reviver.call(holder, key, val);
   }
-  return reviver(key, value);
 }
 
 export function createParsePlugin(): JsonPlugin {

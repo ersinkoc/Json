@@ -1,47 +1,52 @@
 import type { JsonKernel, JsonPlugin, MergeOptions, FlattenOptions } from '../../types';
-import { isObject, isArray } from '../../utils';
+import { isObject, isArray, hasOwn, setOwn } from '../../utils';
 
-function deepMerge(
-  target: unknown,
-  source: unknown,
-  options: MergeOptions = {}
-): unknown {
-  const { deep = true, arrayMerge = 'replace' } = options || {};
+function mergeArrays(target: unknown[], source: unknown[], options: MergeOptions): unknown[] {
+  switch (options.arrayMerge) {
+    case 'concat':
+      return [...target, ...source];
+    case 'merge': {
+      const result = [...target];
+      for (let i = 0; i < source.length; i++) {
+        result[i] = i < target.length ? deepMerge(target[i], source[i], options) : source[i];
+      }
+      return result;
+    }
+    case 'replace':
+    default:
+      return source;
+  }
+}
 
-  if (!deep) {
-    return { ...target as object, ...source as object };
+/**
+ * Immutable deep merge. Keys are copied as own properties (`__proto__`,
+ * `constructor`, ... are plain data and never modify a prototype).
+ */
+function deepMerge(target: unknown, source: unknown, options: MergeOptions = {}): unknown {
+  const deep = options.deep ?? true;
+
+  if (isArray(target) && isArray(source)) {
+    return mergeArrays(target, source, options);
   }
 
   if (!isObject(target) || !isObject(source)) {
     return source;
   }
 
-  if (isArray(target) && isArray(source)) {
-    switch (arrayMerge) {
-      case 'concat':
-        return [...target, ...source];
-      case 'merge':
-        const result = [...target];
-        for (let i = 0; i < source.length; i++) {
-          if (i < result.length) {
-            result[i] = deepMerge(result[i], source[i], options);
-          } else {
-            result.push(source[i]);
-          }
-        }
-        return result;
-      case 'replace':
-      default:
-        return source;
-    }
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(target)) {
+    setOwn(result, key, target[key]);
   }
-
-  const result = { ...target };
   for (const key of Object.keys(source)) {
-    if (isObject(result[key]) && isObject(source[key])) {
-      result[key] = deepMerge(result[key], source[key], options);
+    const existing = hasOwn(result, key) ? result[key] : undefined;
+    const incoming = source[key];
+    if (
+      deep &&
+      ((isObject(existing) && isObject(incoming)) || (isArray(existing) && isArray(incoming)))
+    ) {
+      setOwn(result, key, deepMerge(existing, incoming, options));
     } else {
-      result[key] = source[key];
+      setOwn(result, key, incoming);
     }
   }
   return result;
@@ -59,7 +64,7 @@ function flattenObject(
       for (const key of Object.keys(current)) {
         const newKey = prefix ? `${prefix}${separator}${key}` : key;
         if (safe && newKey.includes(separator)) {
-          result[newKey.replace(/\./g, '\\.')] = current[key];
+          setOwn(result, newKey.replace(/\./g, '\\.'), current[key]);
         } else {
           flatten(current[key], newKey);
         }
@@ -70,7 +75,7 @@ function flattenObject(
         flatten(current[i], newKey);
       }
     } else {
-      result[prefix] = current;
+      setOwn(result, prefix, current);
     }
   }
 
@@ -85,23 +90,21 @@ function unflattenObject(
   const result: Record<string, unknown> = {};
 
   for (const key of Object.keys(obj)) {
-    const parts = key.split(separator);
+    const parts = key.split(separator).filter((part) => part !== '');
+    if (parts.length === 0) continue;
     let current: Record<string, unknown> = result;
 
     for (let i = 0; i < parts.length - 1; i++) {
-      const part = parts[i];
-      if (part && !(part in current)) {
-        current[part] = {};
+      const part = parts[i]!;
+      // Only own properties are followed, so "__proto__" / "constructor.prototype"
+      // segments create plain nested objects instead of reaching Object.prototype.
+      if (!hasOwn(current, part) || !isObject(current[part])) {
+        setOwn(current, part, {});
       }
-      if (part) {
-        current = current[part] as Record<string, unknown>;
-      }
+      current = current[part] as Record<string, unknown>;
     }
 
-    const lastPart = parts[parts.length - 1];
-    if (lastPart) {
-      current[lastPart] = obj[key];
-    }
+    setOwn(current, parts[parts.length - 1]!, obj[key]);
   }
 
   return result;
@@ -114,8 +117,8 @@ function pickKeys(obj: unknown, keys: string[] | string): unknown {
 
   const result: Record<string, unknown> = {};
   for (const key of keysArray) {
-    if (key in obj) {
-      result[key] = obj[key];
+    if (hasOwn(obj, key)) {
+      setOwn(result, key, obj[key]);
     }
   }
   return result;
@@ -129,7 +132,7 @@ function omitKeys(obj: unknown, keys: string[] | string): unknown {
   const result: Record<string, unknown> = {};
   for (const key of Object.keys(obj)) {
     if (!keysArray.includes(key)) {
-      result[key] = obj[key];
+      setOwn(result, key, obj[key]);
     }
   }
   return result;
@@ -144,7 +147,7 @@ function sortObjectKeys(obj: unknown): unknown {
     const sorted: Record<string, unknown> = {};
     const keys = Object.keys(obj).sort();
     for (const key of keys) {
-      sorted[key] = sortObjectKeys(obj[key]);
+      setOwn(sorted, key, sortObjectKeys(obj[key]));
     }
     return sorted;
   }
@@ -152,33 +155,43 @@ function sortObjectKeys(obj: unknown): unknown {
   return obj;
 }
 
+/**
+ * Maps every leaf value. `key` is the property name (or array index as a
+ * string) holding the value; it is `''` for a primitive root.
+ */
 function mapObjectValues(
   obj: unknown,
-  fn: (value: unknown, key: string) => unknown
+  fn: (value: unknown, key: string) => unknown,
+  key: string = ''
 ): unknown {
   if (isArray(obj)) {
-    return obj.map((item) => mapObjectValues(item, fn));
+    return obj.map((item, i) => mapObjectValues(item, fn, String(i)));
   }
 
   if (isObject(obj)) {
     const result: Record<string, unknown> = {};
-    for (const key of Object.keys(obj)) {
-      result[key] = mapObjectValues(obj[key], fn);
+    for (const k of Object.keys(obj)) {
+      setOwn(result, k, mapObjectValues(obj[k], fn, k));
     }
     return result;
   }
 
-  return fn(obj, '');
+  return fn(obj, key);
 }
 
+/**
+ * Keeps leaf values for which `fn(value, key)` is truthy. Containers that end
+ * up empty are dropped; `undefined` is returned when nothing matches.
+ */
 function filterObjectValues(
   obj: unknown,
-  fn: (value: unknown, key: string) => boolean
+  fn: (value: unknown, key: string) => boolean,
+  key: string = ''
 ): unknown {
   if (isArray(obj)) {
     const result: unknown[] = [];
     for (let i = 0; i < obj.length; i++) {
-      const filtered = filterObjectValues(obj[i], fn);
+      const filtered = filterObjectValues(obj[i], fn, String(i));
       if (filtered !== undefined) {
         result.push(filtered);
       }
@@ -188,16 +201,16 @@ function filterObjectValues(
 
   if (isObject(obj)) {
     const result: Record<string, unknown> = {};
-    for (const key of Object.keys(obj)) {
-      const filtered = filterObjectValues(obj[key], fn);
+    for (const k of Object.keys(obj)) {
+      const filtered = filterObjectValues(obj[k], fn, k);
       if (filtered !== undefined) {
-        result[key] = filtered;
+        setOwn(result, k, filtered);
       }
     }
     return Object.keys(result).length > 0 ? result : undefined;
   }
 
-  return fn(obj, '') ? obj : undefined;
+  return fn(obj, key) ? obj : undefined;
 }
 
 export function createTransformPlugin(): JsonPlugin {
@@ -225,11 +238,10 @@ export function createTransformPlugin(): JsonPlugin {
        * ```
        */
       kernel.register('merge', (...args: unknown[]): unknown => {
-        const options = args[args.length - 1] as MergeOptions;
-        const objects = (isObject(options) && !isArray(options) &&
-          ('deep' in options || 'arrayMerge' in options))
-          ? args.slice(0, -1)
-          : args;
+        const last = args[args.length - 1];
+        const hasOptions = isObject(last) && (hasOwn(last, 'deep') || hasOwn(last, 'arrayMerge'));
+        const options: MergeOptions = hasOptions ? (last as MergeOptions) : {};
+        const objects = hasOptions ? args.slice(0, -1) : args;
 
         let result: unknown = {};
         for (const obj of objects) {
@@ -340,7 +352,7 @@ export function createTransformPlugin(): JsonPlugin {
        * ```
        */
       kernel.register('mapValues', (obj: unknown, fn: (value: unknown, key: string) => unknown): unknown => {
-        return mapObjectValues(obj, fn);
+        return mapObjectValues(obj, (value, key) => fn(value, key));
       }, 'transform');
 
       /** @example
@@ -358,7 +370,7 @@ export function createTransformPlugin(): JsonPlugin {
        * ```
        */
       kernel.register('filterValues', (obj: unknown, fn: (value: unknown, key: string) => boolean): unknown => {
-        return filterObjectValues(obj, fn);
+        return filterObjectValues(obj, (value, key) => fn(value, key));
       }, 'transform');
     },
   };

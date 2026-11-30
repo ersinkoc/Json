@@ -1,4 +1,5 @@
 import { isPlainObject, isArray } from './type-checks';
+import { setOwn } from './safe';
 
 export function deepClone<T>(value: T): T {
   return deepCloneWithVisited(value, new WeakMap());
@@ -27,7 +28,7 @@ function deepCloneWithVisited<T>(value: T, visited: WeakMap<object, unknown>): T
     const result: Record<string, unknown> = {};
     visited.set(value as object, result);
     for (const key of Object.keys(value)) {
-      result[key] = deepCloneWithVisited(value[key], visited);
+      setOwn(result, key, deepCloneWithVisited(value[key], visited));
     }
     return result as T;
   }

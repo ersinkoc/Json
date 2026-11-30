@@ -1,13 +1,30 @@
 import type { JsonKernel, JsonPlugin, Json5Options } from '../../types';
-import { JsonParseError } from '../../errors';
+import { JsonParseError, MaxDepthError } from '../../errors';
+import { setOwn } from '../../utils';
+
+const DEFAULT_MAX_DEPTH = 512;
+const HEX_DIGITS = /^[0-9a-fA-F]+$/;
+const DECIMAL_LITERAL = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+export interface Parse5Options {
+  /** Maximum nesting depth (default 512); exceeding it throws `MaxDepthError`. */
+  maxDepth?: number;
+}
 
 class Json5Parser {
   private text = '';
   private pos = 0;
+  private depth = 0;
+  private maxDepth = DEFAULT_MAX_DEPTH;
 
-  parse(text: string): unknown {
+  parse(text: string, options: Parse5Options = {}): unknown {
+    if (typeof text !== 'string') {
+      throw new JsonParseError(`Expected a string to parse, got ${text === null ? 'null' : typeof text}`);
+    }
     this.text = text;
     this.pos = 0;
+    this.depth = 0;
+    this.maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
 
     this.skipWhitespaceAndComments();
     const result = this.parseValue();
@@ -35,14 +52,12 @@ class Json5Parser {
             this.pos++;
           }
         } else if (this.text[this.pos + 1] === '*') {
-          this.pos += 2;
-          while (this.pos < this.text.length - 1) {
-            if (this.text[this.pos] === '*' && this.text[this.pos + 1] === '/') {
-              this.pos += 2;
-              break;
-            }
-            this.pos++;
+          const start = this.pos;
+          const end = this.text.indexOf('*/', this.pos + 2);
+          if (end === -1) {
+            throw new JsonParseError('Unterminated block comment', { position: start });
           }
+          this.pos = end + 2;
         } else {
           break;
         }
@@ -75,13 +90,22 @@ class Json5Parser {
     throw new JsonParseError(`Unexpected character '${ch}'`, { position: this.pos });
   }
 
+  private enter(): void {
+    if (this.depth >= this.maxDepth) {
+      throw new MaxDepthError(this.maxDepth);
+    }
+    this.depth++;
+  }
+
   private parseObject(): Record<string, unknown> {
+    this.enter();
     const obj: Record<string, unknown> = {};
     this.advance();
 
     this.skipWhitespaceAndComments();
     if (this.peek() === '}') {
       this.advance();
+      this.depth--;
       return obj;
     }
 
@@ -103,7 +127,7 @@ class Json5Parser {
 
       this.skipWhitespaceAndComments();
       const value = this.parseValue();
-      obj[key] = value;
+      setOwn(obj, key, value);
 
       this.skipWhitespaceAndComments();
       const next = this.peek();
@@ -119,6 +143,7 @@ class Json5Parser {
       this.advance();
     }
 
+    this.depth--;
     return obj;
   }
 
@@ -148,12 +173,14 @@ class Json5Parser {
   }
 
   private parseArray(): unknown[] {
+    this.enter();
     const arr: unknown[] = [];
     this.advance();
 
     this.skipWhitespaceAndComments();
     if (this.peek() === ']') {
       this.advance();
+      this.depth--;
       return arr;
     }
 
@@ -182,6 +209,7 @@ class Json5Parser {
       this.advance();
     }
 
+    this.depth--;
     return arr;
   }
 
@@ -210,15 +238,14 @@ class Json5Parser {
           case 't': result += '\t'; break;
           case 'v': result += '\v'; break;
           case '0': result += '\0'; break;
-          case 'x': {
-            const hex = this.text.slice(this.pos, this.pos + 2);
-            this.pos += 2;
-            result += String.fromCharCode(parseInt(hex, 16));
-            break;
-          }
+          case 'x':
           case 'u': {
-            const hex = this.text.slice(this.pos, this.pos + 4);
-            this.pos += 4;
+            const size = escaped === 'x' ? 2 : 4;
+            const hex = this.text.slice(this.pos, this.pos + size);
+            if (hex.length !== size || !HEX_DIGITS.test(hex)) {
+              throw new JsonParseError(`Invalid \\${escaped} escape`, { position: this.pos });
+            }
+            this.pos += size;
             result += String.fromCharCode(parseInt(hex, 16));
             break;
           }
@@ -230,6 +257,8 @@ class Json5Parser {
           default:
             result += escaped;
         }
+      } else if (ch === '\n' || ch === '\r') {
+        throw new JsonParseError('Unescaped line terminator in string', { position: this.pos - 1 });
       } else {
         result += ch;
       }
@@ -239,56 +268,46 @@ class Json5Parser {
   }
 
   private parseNumber(): number {
-    let numStr = '';
+    const start = this.pos;
+    let sign = 1;
 
-    if (this.peek() === '+') {
-      this.advance();
-    } else if (this.peek() === '-') {
-      numStr += this.advance();
-      if (this.text.slice(this.pos, this.pos + 8) === 'Infinity') {
+    if (this.peek() === '+' || this.peek() === '-') {
+      if (this.advance() === '-') sign = -1;
+      if (this.text.startsWith('Infinity', this.pos)) {
         this.pos += 8;
-        return -Infinity;
+        return sign * Infinity;
+      }
+      if (this.text.startsWith('NaN', this.pos)) {
+        this.pos += 3;
+        return NaN;
       }
     }
 
-    if (this.peek() === '0' && this.pos + 1 < this.text.length) {
-      const next = this.text[this.pos + 1];
-      if (next === 'x' || next === 'X') {
-        numStr += this.advance();
-        numStr += this.advance();
-        while (this.pos < this.text.length && /[0-9a-fA-F]/.test(this.text[this.pos]!)) {
-          numStr += this.advance();
-        }
-        return parseInt(numStr, 16);
+    if (this.peek() === '0' && (this.text[this.pos + 1] === 'x' || this.text[this.pos + 1] === 'X')) {
+      this.pos += 2;
+      const digitsStart = this.pos;
+      while (this.pos < this.text.length && HEX_DIGITS.test(this.text[this.pos]!)) {
+        this.pos++;
       }
+      const digits = this.text.slice(digitsStart, this.pos);
+      if (!digits) {
+        throw new JsonParseError('Invalid hexadecimal number', { position: start });
+      }
+      return sign * parseInt(digits, 16);
     }
 
-    if (this.peek() === '.') {
-      numStr += '0';
-    } else {
-      while (this.pos < this.text.length && this.text[this.pos]! >= '0' && this.text[this.pos]! <= '9') {
-        numStr += this.advance();
-      }
+    const bodyStart = this.pos;
+    while (this.pos < this.text.length && /[0-9.eE+-]/.test(this.text[this.pos]!)) {
+      const c = this.text[this.pos]!;
+      // A sign is only part of the number right after an exponent marker.
+      if ((c === '+' || c === '-') && !/[eE]/.test(this.text[this.pos - 1] ?? '')) break;
+      this.pos++;
     }
-
-    if (this.peek() === '.') {
-      numStr += this.advance();
-      while (this.pos < this.text.length && this.text[this.pos]! >= '0' && this.text[this.pos]! <= '9') {
-        numStr += this.advance();
-      }
+    const body = this.text.slice(bodyStart, this.pos);
+    if (!DECIMAL_LITERAL.test(body)) {
+      throw new JsonParseError(`Invalid number "${this.text.slice(start, this.pos)}"`, { position: start });
     }
-
-    if (this.peek() === 'e' || this.peek() === 'E') {
-      numStr += this.advance();
-      if (this.peek() === '+' || this.peek() === '-') {
-        numStr += this.advance();
-      }
-      while (this.pos < this.text.length && this.text[this.pos]! >= '0' && this.text[this.pos]! <= '9') {
-        numStr += this.advance();
-      }
-    }
-
-    return parseFloat(numStr);
+    return sign * parseFloat(body);
   }
 
   private parseBoolean(): boolean {
@@ -421,8 +440,8 @@ export function createJson5Plugin(): JsonPlugin {
        * // => { value: Infinity }
        * ```
        */
-      kernel.register('parse5', (text: string): unknown => {
-        return parser.parse(text);
+      kernel.register('parse5', (text: string, options?: Parse5Options): unknown => {
+        return parser.parse(text, options);
       }, 'json5');
 
       /** @example

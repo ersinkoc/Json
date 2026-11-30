@@ -3,35 +3,28 @@ import type { JsonKernel, JsonPlugin } from '../../types';
 function removeComments(text: string): string {
   let result = '';
   let i = 0;
-  let inString = false;
+  // Quote character of the string we are inside (single or double), or ''.
+  let quote = '';
   let escape = false;
 
   while (i < text.length) {
     const char = text[i];
 
-    if (inString) {
+    if (quote) {
       if (escape) {
-        result += char;
         escape = false;
-        i++;
-        continue;
-      }
-      if (char === '\\') {
+      } else if (char === '\\') {
         escape = true;
-        result += char;
-        i++;
-        continue;
-      }
-      if (char === '"') {
-        inString = false;
+      } else if (char === quote) {
+        quote = '';
       }
       result += char;
       i++;
       continue;
     }
 
-    if (char === '"') {
-      inString = true;
+    if (char === '"' || char === "'") {
+      quote = char;
       result += char;
       i++;
       continue;
@@ -46,13 +39,10 @@ function removeComments(text: string): string {
       }
       if (text[i + 1] === '*') {
         i += 2;
-        while (i < text.length - 1) {
-          if (text[i] === '*' && text[i + 1] === '/') {
-            i += 2;
-            break;
-          }
+        while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) {
           i++;
         }
+        i += 2;
         continue;
       }
     }
@@ -106,8 +96,8 @@ function fixSingleQuotes(text: string): string {
       i++;
       while (i < text.length) {
         if (text[i] === '\\' && i + 1 < text.length) {
-          result += text[i];
-          result += text[i + 1];
+          // \' is not a valid JSON escape: emit a plain apostrophe.
+          result += text[i + 1] === "'" ? "'" : text[i]! + text[i + 1]!;
           i += 2;
           continue;
         }
@@ -116,7 +106,8 @@ function fixSingleQuotes(text: string): string {
           i++;
           break;
         }
-        result += text[i];
+        // A double quote inside a single-quoted string must be escaped.
+        result += text[i] === '"' ? '\\"' : text[i];
         i++;
       }
       continue;
@@ -129,8 +120,37 @@ function fixSingleQuotes(text: string): string {
   return result;
 }
 
+/** Drops commas directly before "}" or "]" (outside of strings). */
 function fixTrailingCommas(text: string): string {
-  return text.replace(/,\s*([}\]])/g, '$1');
+  const out: string[] = [];
+  let inString = false;
+  let escape = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]!;
+    if (inString) {
+      if (escape) escape = false;
+      else if (char === '\\') escape = true;
+      else if (char === '"') inString = false;
+      out.push(char);
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      out.push(char);
+      continue;
+    }
+    if (char === ',') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j]!)) j++;
+      if (text[j] === '}' || text[j] === ']') {
+        continue; // drop the trailing comma, keep the whitespace
+      }
+    }
+    out.push(char);
+  }
+
+  return out.join('');
 }
 
 function fixUnquotedKeys(text: string): string {
@@ -138,6 +158,9 @@ function fixUnquotedKeys(text: string): string {
   let i = 0;
   let inString = false;
   let escape = false;
+  // Last non-whitespace character emitted (tracked instead of re-scanning
+  // `result` with a regex, which made this pass quadratic).
+  let lastSignificant = '';
 
   while (i < text.length) {
     const char = text[i];
@@ -157,6 +180,7 @@ function fixUnquotedKeys(text: string): string {
       }
       if (char === '"') {
         inString = false;
+        lastSignificant = '"';
       }
       result += char;
       i++;
@@ -170,7 +194,7 @@ function fixUnquotedKeys(text: string): string {
       continue;
     }
 
-    if (char && /[a-zA-Z_$]/.test(char) && (i === 0 || /[{,]\s*$/.test(result))) {
+    if (char && /[a-zA-Z_$]/.test(char) && (i === 0 || lastSignificant === '{' || lastSignificant === ',')) {
       let identifier = '';
       while (i < text.length && text[i] && /[a-zA-Z0-9_$]/.test(text[i]!)) {
         identifier += text[i];
@@ -183,12 +207,17 @@ function fixUnquotedKeys(text: string): string {
       
       if (text[i] === ':') {
         result += '"' + identifier + '"';
+        lastSignificant = '"';
       } else {
         result += identifier;
+        lastSignificant = identifier[identifier.length - 1] ?? lastSignificant;
       }
       continue;
     }
 
+    if (char !== undefined && !/\s/.test(char)) {
+      lastSignificant = char;
+    }
     result += char;
     i++;
   }

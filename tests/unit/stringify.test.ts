@@ -183,14 +183,19 @@ describe('stringify', () => {
       expect(result).toBe('{"big":123}');
     });
 
-    it('should handle function as null', () => {
+    it('should omit function-valued properties (like JSON.stringify)', () => {
       const result = json.stringify({ fn: () => {} });
-      expect(result).toBe('{"fn":null}');
+      expect(result).toBe('{}');
+      expect(result).toBe(JSON.stringify({ fn: () => {} }));
     });
 
-    it('should handle symbol as null', () => {
+    it('should omit symbol-valued properties (like JSON.stringify)', () => {
       const result = json.stringify({ sym: Symbol('test') });
-      expect(result).toBe('{"sym":null}');
+      expect(result).toBe('{}');
+    });
+
+    it('should serialize functions and symbols in arrays as null', () => {
+      expect(json.stringify([() => {}, Symbol('x')])).toBe('[null,null]');
     });
 
     it('should handle empty object with indent', () => {

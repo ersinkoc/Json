@@ -35,7 +35,7 @@ describe('diff and patch plugins', () => {
 
       expect(diff).toContainEqual({
         op: 'remove',
-        path: '/',
+        path: '',
       });
     });
 
@@ -46,7 +46,7 @@ describe('diff and patch plugins', () => {
 
       expect(diff).toContainEqual({
         op: 'add',
-        path: '/',
+        path: '',
         value: { a: 1 },
       });
     });
@@ -58,7 +58,7 @@ describe('diff and patch plugins', () => {
 
       expect(diff).toContainEqual({
         op: 'replace',
-        path: '/',
+        path: '',
         value: [1, 2],
       });
     });
@@ -140,7 +140,7 @@ describe('diff and patch plugins', () => {
       const diff = json.diff(before, after);
 
       expect(diff[0]?.op).toBe('replace');
-      expect(diff[0]?.path).toBe('/');
+      expect(diff[0]?.path).toBe('');
     });
 
     it('should handle array to non-array changes', () => {
@@ -151,7 +151,7 @@ describe('diff and patch plugins', () => {
       // When types differ (array vs object), should replace entire value at root
       expect(diff).toContainEqual({
         op: 'replace',
-        path: '/',  // Diff uses '/' for root array replace
+        path: '',  // RFC 6901: "" is the whole document
         value: { a: 1 },
       });
     });
@@ -162,7 +162,7 @@ describe('diff and patch plugins', () => {
       const diff = json.diff(before, after);
 
       expect(diff[0]?.op).toBe('replace');
-      expect(diff[0]?.path).toBe('/');
+      expect(diff[0]?.path).toBe('');
     });
   });
 
@@ -185,7 +185,7 @@ describe('diff and patch plugins', () => {
 
     it('should apply add operation replacing primitive at root', () => {
       const obj = 'string';
-      const operations = [{ op: 'add' as const, path: '/', value: 'new' }];
+      const operations = [{ op: 'add' as const, path: '', value: 'new' }];
       const result = json.patch(obj, operations);
 
       expect(result).toEqual('new');
@@ -223,12 +223,9 @@ describe('diff and patch plugins', () => {
       expect(result).toBeUndefined();
     });
 
-    it('should handle root path in remove operation', () => {
-      const obj = { a: 1 };
-      const operations = [{ op: 'remove' as const, path: '/' }];
-      const result = json.patch(obj, operations);
-
-      expect(result).toBeUndefined();
+    it('should treat "/" as the member named "" (RFC 6901), not the root', () => {
+      expect(json.patch({ a: 1, '': 2 }, [{ op: 'remove' as const, path: '/' }])).toEqual({ a: 1 });
+      expect(() => json.patch({ a: 1 }, [{ op: 'remove' as const, path: '/' }])).toThrow();
     });
 
     it('should apply replace operation', () => {
@@ -378,7 +375,7 @@ describe('diff and patch plugins', () => {
 
     it('should reverse move operation', () => {
       const operations = [{ op: 'move' as const, from: '/a', path: '/b' }];
-      const reversed = json.reversePatch(operations, {});
+      const reversed = json.reversePatch(operations, { a: 1 });
 
       expect(reversed).toContainEqual({
         op: 'move',
@@ -389,7 +386,7 @@ describe('diff and patch plugins', () => {
 
     it('should reverse copy operation', () => {
       const operations = [{ op: 'copy' as const, from: '/a', path: '/b' }];
-      const reversed = json.reversePatch(operations, {});
+      const reversed = json.reversePatch(operations, { a: 1 });
 
       expect(reversed).toContainEqual({
         op: 'remove',
@@ -399,7 +396,7 @@ describe('diff and patch plugins', () => {
 
     it('should reverse test operation', () => {
       const operations = [{ op: 'test' as const, path: '/a', value: 1 }];
-      const reversed = json.reversePatch(operations, {});
+      const reversed = json.reversePatch(operations, { a: 1 });
 
       expect(reversed).toContainEqual({
         op: 'test',

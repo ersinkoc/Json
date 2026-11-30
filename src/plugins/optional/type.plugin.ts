@@ -115,7 +115,7 @@ function typeToString(typeInfo: TypeInfo, name?: string, options?: InferOptions)
           const props = Object.entries(typeInfo.children).map(([key, value]) => {
             const optional = value.optional ? '?' : '';
             const type = typeToString(value, undefined, options);
-            const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : `'${key}'`;
+            const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
             return `  ${keyStr}${optional}: ${type};`;
           });
           lines.push(...props);
@@ -125,7 +125,7 @@ function typeToString(typeInfo: TypeInfo, name?: string, options?: InferOptions)
           const props = Object.entries(typeInfo.children).map(([key, value]) => {
             const optional = value.optional ? '?' : '';
             const type = typeToString(value, undefined, options);
-            const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : `'${key}'`;
+            const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
             return `${keyStr}${optional}: ${type}`;
           });
           return `{ ${props.join('; ')} }`;

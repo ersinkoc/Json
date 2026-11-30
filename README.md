@@ -67,14 +67,18 @@ import {
 // Load plugins
 json.use(pathPlugin, transformPlugin);
 
-// Or use presets
+// Or use presets (arrays of plugins; spreading is optional)
 json.use(...preset.full);        // All plugins
 json.use(...preset.minimal);     // transform + repair
 json.use(...preset.validation);   // schema + type
 json.use(...preset.manipulation); // path + transform + diff + patch
 json.use(...preset.formats);      // json5 + repair
 json.use(...preset.streaming);    // stream + immutable
+json.use(...preset.processing);   // transform + diff + patch + stream
 ```
+
+`@oxog/json` and `@oxog/json/plugins` share one copy of the kernel and the
+error classes, so `instanceof JsonError` works for errors thrown by plugins.
 
 ### JSONPath
 
@@ -93,6 +97,12 @@ const data = {
 json.query(data, '$.store.books[*].title'); // ['Book A', 'Book B']
 json.query(data, '$.store.books[?(@.price < 15)]');
 ```
+
+Supported syntax: `$`, `.name`, `['name']`, `.*`/`[*]`, `..` (descendants),
+`[0]`, `[-1]`, `[start:end:step]`, unions (`[0,2]`, `['a','b']`) and filters
+`[?(@.a.b op value)]` with `==`, `!=`, `<`, `<=`, `>`, `>=` (strict comparison)
+or `[?(@.a)]` (existence). Only own properties are matched. Anything else
+throws a `JsonPathError` instead of silently returning a wrong result.
 
 ### Transform
 
@@ -120,11 +130,15 @@ const schema = {
 };
 
 const result = json.validate({ name: 'Alice', email: 'a@b.com' }, schema);
-// { valid: true } or { valid: false, errors: [...] }
+// { valid: true, errors: [] } or { valid: false, errors: [...] }
 
 const validate = json.compile(schema);
 validate(data); // Fast repeated validation
 ```
+
+Supports the common draft-04…07 keywords, including local `$ref`
+(`#`, `#/definitions/…`, `#/$defs/…`). Remote/`$id`-relative references are not
+fetched: they produce a `$ref` validation error rather than passing silently.
 
 ### Diff & Patch
 
@@ -140,8 +154,15 @@ const diff = json.diff(before, after);
 //   { op: 'add', path: '/email', value: 'a@b.com' }
 // ]
 
-const patched = json.patch(before, diff);
+const patched = json.patch(before, diff); // deep-equals `after`
 ```
+
+`patch` implements RFC 6902 on top of RFC 6901 pointers (`""` is the whole
+document, `~0`/`~1` escapes, `-` appends to arrays). It is atomic and never
+mutates its input: an invalid operation (missing target, failed `test`,
+moving a value into its own child, bad array index, …) throws a
+`JsonPatchError` and nothing is applied. `json.reversePatch(ops, original)`
+returns the inverse patch.
 
 ### Repair
 
@@ -150,7 +171,7 @@ json.use(repairPlugin);
 
 const broken = '{name: "test", items: [1, 2, 3,],}';
 const fixed = json.repair(broken);
-// '{"name":"test","items":[1,2,3]}'
+// '{"name": "test", "items": [1, 2, 3]}'  (original whitespace is kept)
 ```
 
 ### JSON5
@@ -167,6 +188,8 @@ const json5 = `
 `;
 
 const parsed = json.parse5(json5);
+// { name: 'Unquoted keys', items: [1, 2, 3] }
+json.parse5(text, { maxDepth: 100 }); // nesting limit (default 512)
 ```
 
 ### TypeScript Inference
@@ -175,10 +198,19 @@ const parsed = json.parse5(json5);
 json.use(typePlugin);
 
 const result = json.infer({ name: 'Alice', age: 30 }, { name: 'Person' });
-// {
-//   type: 'object',
-//   typescript: 'interface Person {\n  name: string;\n  age: number;\n}'
-// }
+// 'interface Person {\n  name: string;\n  age: number;\n}'
+```
+
+### Streaming
+
+```typescript
+json.use(streamPlugin);
+
+for await (const record of json.stream.parseLines(fs.createReadStream('data.jsonl'))) {
+  // ...
+}
+// Invalid lines throw a JsonParseError (with the line number) and source
+// stream errors are re-thrown; pass { skipInvalid: true } to skip bad input.
 ```
 
 ## CLI
@@ -209,7 +241,7 @@ npx @oxog/json infer data.json --name UserType
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `reviver` | `(key, value) => value` | - | Transform parsed values |
+| `reviver` | `(key, value) => value` | - | Same semantics as the `JSON.parse` reviver |
 | `maxDepth` | `number` | `512` | Maximum nesting depth |
 | `maxLength` | `number` | `10MB` | Maximum input length |
 
@@ -219,8 +251,13 @@ npx @oxog/json infer data.json --name UserType
 |--------|------|---------|-------------|
 | `indent` | `number \| string` | - | Indentation |
 | `replacer` | `(key, value) => value` | - | Transform values |
-| `circular` | `string \| false` | `false` | Handle circular refs |
+| `circular` | `string \| false` | `false` | Placeholder for circular refs (`false` throws `CircularReferenceError`) |
 | `sortKeys` | `boolean` | `false` | Sort object keys |
+
+Output matches `JSON.stringify` (honours `toJSON`, omits function/symbol/undefined
+members, escapes lone surrogates) with two extensions: `BigInt` is written as a
+number, and `Map`/`Set` are written as arrays. Shared (non-circular) references
+are fine; only real cycles are reported.
 
 ## Error Codes
 
@@ -232,12 +269,13 @@ npx @oxog/json infer data.json --name UserType
 | `JSON_PATCH_ERROR` | Invalid patch |
 | `PLUGIN_ERROR` | Plugin error |
 | `MAX_DEPTH_ERROR` | Depth exceeded |
-| `MAX_LENGTH_ERROR` | Length exceeded |
+| `MAX_LENGTH_ERROR` | Length exceeded (`MaxLengthError`, a `JsonParseError`) |
+| `CIRCULAR_REFERENCE_ERROR` | Circular reference in `stringify` |
 
 ## Links
 
 - **npm**: https://npmjs.com/package/@oxog/json
-- **GitHub**: https://github.com/ersinkoc/json
+- **GitHub**: https://github.com/ersinkoc/Json
 - **Website**: https://json.oxog.dev
 
 ## License

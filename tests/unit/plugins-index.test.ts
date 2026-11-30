@@ -33,7 +33,7 @@ describe('plugins/index', () => {
       json.use(transformPlugin);
 
       // mapValues on primitive should call fn with empty key
-      const result = json.mapValues(42, (v, k) => typeof v === 'number' ? v * 2 : v);
+      const result = json.mapValues(42, (v: unknown, k: string) => { expect(k).toBe(''); return typeof v === 'number' ? v * 2 : v; });
       expect(result).toBe(84);
     });
 

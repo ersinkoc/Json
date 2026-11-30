@@ -72,3 +72,16 @@ export class CircularReferenceError extends JsonError {
     this.name = 'CircularReferenceError';
   }
 }
+
+/**
+ * Thrown when the input exceeds `maxLength`. Extends {@link JsonParseError} so
+ * existing `instanceof JsonParseError` checks keep working; `code` is
+ * `MAX_LENGTH_ERROR` as documented.
+ */
+export class MaxLengthError extends JsonParseError {
+  constructor(length: number, maxLength: number) {
+    super(`Input length ${length} exceeds maximum ${maxLength}`);
+    (this as { code: string }).code = 'MAX_LENGTH_ERROR';
+    this.name = 'MaxLengthError';
+  }
+}

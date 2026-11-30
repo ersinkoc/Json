@@ -109,7 +109,7 @@ export function parsePath(path: string): PathSegment[] {
 }
 
 const SAFE_IDENTIFIER_REGEX = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/;
-const ESCAPE_QUOTE_REGEX = /"/g;
+const ESCAPE_QUOTE_REGEX = /["\\]/g;
 
 export function stringifyPath(segments: PathSegment[]): string {
   if (segments.length === 0) return '';
@@ -126,7 +126,7 @@ export function stringifyPath(segments: PathSegment[]): string {
         if (parts.length > 0) parts.push('.');
         parts.push(segment);
       } else {
-        parts.push(`["${segment.replace(ESCAPE_QUOTE_REGEX, '\\"')}"]`);
+        parts.push(`["${segment.replace(ESCAPE_QUOTE_REGEX, (ch) => '\\' + ch)}"]`);
       }
     }
   }

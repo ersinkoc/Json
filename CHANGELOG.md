@@ -5,6 +5,103 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-30
+
+### Security
+
+- **Prototype pollution fixed.** `json.patch({}, [{ op: 'replace', path: '/__proto__/polluted', value: true }])`
+  wrote to `Object.prototype` (and `remove /__proto__/toString` deleted
+  `Object.prototype.toString`); `json.unflatten({ 'constructor.prototype.x': 1 })` and
+  `{ '__proto__.x': 1 }` polluted `Object.prototype`. `parse`, `parse5`, `merge`, `set`,
+  `immutableSet`, `pick`, `deepClone` and friends replaced the *result's* prototype when
+  given a `"__proto__"` key. All of them now treat `__proto__`, `constructor` and
+  `prototype` as ordinary own data, exactly like `JSON.parse`.
+- `get`, `has`, JSONPath, `diff`, `patch` and the schema `required`/`properties`
+  keywords no longer read inherited members (`json.has({}, 'constructor')` was `true`).
+- Schemas using `$ref` were silently accepted for **any** data. Local references
+  (`#`, `#/definitions/…`, `#/$defs/…`, recursive) are now resolved; unresolvable or
+  remote references produce a `$ref` validation error instead of passing.
+
+### Fixed
+
+- `@oxog/json/plugins`: `preset.full`/`minimal`/`validation` were single plugin objects
+  (so the README's `json.use(...preset.full)` threw) and `preset.manipulation`,
+  `formats`, `streaming` were `undefined`. Presets are now arrays and `json.use()`
+  accepts them spread or not.
+- The two entry points bundled separate copies of the kernel and error classes, so
+  errors thrown by plugins failed `instanceof JsonError` checks against the main entry.
+  The build now shares one chunk.
+- JSON Patch is now RFC 6902/6901 compliant and atomic: `test` compares structurally
+  (it used `!==`, so objects/arrays never matched) and throws `JsonPatchError`;
+  `add` to a missing parent no longer replaces the whole document; moving a value into
+  its own child, removing a missing path, a non-numeric or out-of-range array index,
+  and `replace` of a missing member now throw instead of silently dropping data or
+  removing `arr[0]`; `copy`/`move` into arrays insert; `""` is the whole document.
+  `reversePatch` now replays the patch, so the inverse is correct for sequences,
+  `-` indexes and overwritten members.
+- `diff` emitted inherited properties (e.g. a removed `toString` key became a
+  `replace` with a function) and `"/"` instead of `""` for the root.
+- `parse` accepted raw control characters inside strings, set the prototype for
+  `"__proto__"` keys, and ignored `JSON.parse` reviver semantics (`this` = holder,
+  returning `undefined` deletes). Input over `maxLength` now throws `MaxLengthError`
+  (code `MAX_LENGTH_ERROR`, as documented; still an instance of `JsonParseError`).
+- `stringify` threw `CircularReferenceError` for shared, non-circular references,
+  ignored `toJSON`, wrote `null` for function/symbol members instead of omitting them,
+  and emitted lone surrogates unescaped. Output now matches `JSON.stringify`.
+- `set` turned existing objects into arrays for numeric-looking keys
+  (`set({ ids: { 1: 'x' } }, 'ids.2', 'y')` lost `ids[1]`); `remove` of a missing
+  nested path added an `undefined` key; `paths()` produced paths `get()` could not
+  resolve for keys containing `.`, `[`, quotes or backslashes.
+- JSONPath: `<=` and `>=` filters never matched; `[-1]` returned the second element;
+  slices, unions and nested filter paths were mis-evaluated; unsupported syntax
+  silently returned wrong results. Comparisons are now strict.
+- `merge` ignored `arrayMerge` for nested arrays; `mapValues`/`filterValues` always
+  passed `''` as the key (the documented `(v, k) => k.startsWith('b')` example
+  returned `undefined`).
+- `repair` corrupted strings containing `,}`/`,]` or `//` inside single quotes, did not
+  escape `"` inside single-quoted strings, and was quadratic on large inputs (~12 s for
+  a 50k-element array, now milliseconds).
+- `parse5` crashed with `RangeError` on deep nesting (now `MaxDepthError`, configurable
+  via `{ maxDepth }`), parsed `+Infinity` as an error, accepted invalid numbers/escapes,
+  raw newlines in strings and unterminated block comments.
+- `stream.parse` lost every value that spanned a chunk boundary and was quadratic;
+  `stream.parseLines` hung forever (or truncated silently) when the source stream
+  errored. Errors are now re-thrown.
+- `infer` produced invalid TypeScript for keys containing quotes.
+- Kernel: methods stayed callable after `unload()`/`unregister()` (stale proxy cache);
+  plugin reinstall failures during `unload()` were swallowed (now reported via
+  `onError`/`error` event); invalid plugins now throw `PluginError`.
+- CLI: `-o`/`--output` never wrote files (short flags were ignored and `--output`
+  crashed with "Dynamic require of fs"), `-i`/`--indent` values were used as literal
+  strings, boolean flags consumed the next argument, `help <command>` was an unknown
+  command, `--version` printed 1.0.1, and the shebang used `/bin/env` (missing on macOS).
+- README examples corrected (`infer` returns a string, `repair` keeps whitespace,
+  `validate` always returns `errors`).
+
+### Added
+
+- Typed method signatures for the built-in plugins on `JsonInstance` (the return
+  type of `createJson()`), so callbacks such as `reviver`, `mapValues` and
+  `json.is<T>()` type-check under `strict`.
+- `stream.parse`/`parseLines` option `{ skipInvalid: true }`; `parse5` option `{ maxDepth }`.
+- JSONPath negative indexes, `[start:end:step]` slices, unions, nested and existence filters.
+- Schema keywords `propertyNames`, `dependencies`, `additionalItems`, boolean schemas;
+  floating-point tolerant `multipleOf`; structural `enum`/`const`/`uniqueItems`.
+- `VERSION` export, `MaxLengthError`, `./package.json` export.
+
+### Changed
+
+- **Behaviour changes you may notice:** invalid patches, malformed JSONPath
+  expressions, invalid stream input and unresolvable `$ref`s now raise errors instead
+  of returning a (wrong) result; `diff` uses `""` for the root and a patch path of `"/"`
+  now means the member named `""` (RFC 6901); `stringify` omits function/symbol
+  members; JSONPath `==` is strict (`'1' == 1` no longer matches); `paths()` brackets
+  keys that are not identifiers (`["a-b"]`); the deprecated `ParseOptions.strict` flag
+  never had an effect (parsing is always strict RFC 8259).
+- Packaging: shared code split into one chunk for ESM and CJS; CLI built without a
+  stray `.d.ts`; release checks (`npm run check`, `npm run test:package`) run before
+  publishing; publishing moved to a manual, OIDC-based GitHub workflow.
+
 ## [1.0.2] - 2026-02-17
 
 ### Performance

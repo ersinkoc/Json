@@ -1,36 +1,47 @@
-import type { JsonKernel, JsonPlugin } from '../../types';
+import type { JsonKernel, JsonPlugin, StreamApi, StreamParseOptions } from '../../types';
+import { JsonParseError } from '../../errors';
 
-interface StreamParser {
-  parse(readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream): AsyncIterable<unknown>;
-  stringify(data: unknown, writable: WritableStream<Uint8Array> | NodeJS.WritableStream): Promise<void>;
-  parseLines(readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream): AsyncIterable<unknown>;
-  stringifyLines(data: unknown[], writable: WritableStream<Uint8Array> | NodeJS.WritableStream): Promise<void>;
+function parseChunk(text: string, options: StreamParseOptions, where: string): { ok: boolean; value?: unknown } {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch (e) {
+    if (options.skipInvalid) return { ok: false };
+    throw new JsonParseError(`Invalid JSON ${where}: ${(e as Error).message}`, {
+      input: text.slice(0, 100),
+    });
+  }
 }
 
+/**
+ * Yields every top-level object/array found in the stream (concatenated or
+ * whitespace/comma separated). Values may span any number of chunks.
+ */
 async function* parseStream(
-  readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream
+  readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream,
+  options: StreamParseOptions = {}
 ): AsyncIterable<unknown> {
   const decoder = new TextDecoder();
   let buffer = '';
+  // Scanner state persists across chunks; `scanned` is how far `buffer` has
+  // been examined so characters are never counted twice.
+  let scanned = 0;
   let depth = 0;
   let inString = false;
   let escape = false;
   let startIndex = 0;
+  let valueIndex = 0;
 
-  const reader = 'getReader' in readable 
-    ? readable.getReader() 
+  const reader = 'getReader' in readable
+    ? readable.getReader()
     : createNodeReader(readable as NodeJS.ReadableStream);
 
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
 
-      buffer += decoder.decode(value, { stream: true });
-
-      for (let i = 0; i < buffer.length; i++) {
+      for (let i = scanned; i < buffer.length; i++) {
         const char = buffer[i];
-        if (!char) continue;
 
         if (inString) {
           if (escape) {
@@ -53,20 +64,34 @@ async function* parseStream(
             startIndex = i;
           }
           depth++;
-        } else if (char === '}' || char === ']') {
+        } else if ((char === '}' || char === ']') && depth > 0) {
           depth--;
           if (depth === 0) {
-            const chunk = buffer.slice(startIndex, i + 1);
-            try {
-              yield JSON.parse(chunk);
-            } catch {
-              // Skip invalid chunks
-            }
-            buffer = buffer.slice(i + 1);
-            i = -1;
+            const parsed = parseChunk(buffer.slice(startIndex, i + 1), options, `at value #${valueIndex}`);
+            valueIndex++;
+            if (parsed.ok) yield parsed.value;
           }
         }
       }
+
+      if (depth === 0) {
+        // Everything outside a value has been examined; drop it.
+        buffer = '';
+        scanned = 0;
+      } else {
+        // Keep only the value currently being read.
+        buffer = buffer.slice(startIndex);
+        startIndex = 0;
+        scanned = buffer.length;
+      }
+
+      if (done) break;
+    }
+
+    if (depth !== 0 && !options.skipInvalid) {
+      throw new JsonParseError(`Unexpected end of stream inside value #${valueIndex}`, {
+        input: buffer.slice(0, 100),
+      });
     }
   } finally {
     if ('releaseLock' in reader) {
@@ -100,43 +125,35 @@ async function stringifyToStream(
 }
 
 async function* parseJsonlStream(
-  readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream
+  readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream,
+  options: StreamParseOptions = {}
 ): AsyncIterable<unknown> {
   const decoder = new TextDecoder();
   let buffer = '';
+  let lineNumber = 0;
 
-  const reader = 'getReader' in readable 
-    ? readable.getReader() 
+  const reader = 'getReader' in readable
+    ? readable.getReader()
     : createNodeReader(readable as NodeJS.ReadableStream);
 
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
 
       const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
+      buffer = done ? '' : (lines.pop() ?? '');
 
       for (const line of lines) {
+        lineNumber++;
         const trimmed = line.trim();
         if (trimmed) {
-          try {
-            yield JSON.parse(trimmed);
-          } catch {
-            // Skip invalid lines
-          }
+          const parsed = parseChunk(trimmed, options, `on line ${lineNumber}`);
+          if (parsed.ok) yield parsed.value;
         }
       }
-    }
 
-    if (buffer.trim()) {
-      try {
-        yield JSON.parse(buffer.trim());
-      } catch {
-        // Skip invalid final line
-      }
+      if (done) break;
     }
   } finally {
     if ('releaseLock' in reader) {
@@ -183,48 +200,61 @@ async function stringifyJsonlToStream(
 
 function createNodeReader(readable: NodeJS.ReadableStream) {
   const chunks: Uint8Array[] = [];
-  let resolveNext: ((value: { done: boolean; value: Uint8Array }) => void) | null = null;
+  let pending: {
+    resolve: (value: { done: boolean; value: Uint8Array }) => void;
+    reject: (error: unknown) => void;
+  } | null = null;
   let done = false;
+  let failure: { error: unknown } | null = null;
 
-  readable.on('data', (chunk: Buffer | string) => {
+  const onData = (chunk: Buffer | string) => {
     const uint8 = typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
-    if (resolveNext) {
-      resolveNext({ done: false, value: uint8 });
-      resolveNext = null;
+    if (pending) {
+      pending.resolve({ done: false, value: uint8 });
+      pending = null;
     } else {
       chunks.push(uint8);
     }
-  });
-
-  readable.on('end', () => {
+  };
+  const onEnd = () => {
     done = true;
-    if (resolveNext) {
-      resolveNext({ done: true, value: new Uint8Array() });
-      resolveNext = null;
+    if (pending) {
+      pending.resolve({ done: true, value: new Uint8Array() });
+      pending = null;
     }
-  });
+  };
+  const onError = (error: unknown) => {
+    // Surface stream errors to the consumer instead of ending silently.
+    failure = { error };
+    if (pending) {
+      pending.reject(error);
+      pending = null;
+    }
+  };
 
-  readable.on('error', () => {
-    if (resolveNext) {
-      resolveNext({ done: true, value: new Uint8Array() });
-      resolveNext = null;
-    }
-  });
+  readable.on('data', onData);
+  readable.on('end', onEnd);
+  readable.on('error', onError);
 
   return {
     async read(): Promise<{ done: boolean; value: Uint8Array }> {
       if (chunks.length > 0) {
         return { done: false, value: chunks.shift()! };
       }
+      if (failure) {
+        throw failure.error;
+      }
       if (done) {
         return { done: true, value: new Uint8Array() };
       }
-      return new Promise((resolve) => {
-        resolveNext = resolve;
+      return new Promise((resolve, reject) => {
+        pending = { resolve, reject };
       });
     },
     releaseLock() {
-      // No-op for Node.js streams
+      readable.removeListener('data', onData);
+      readable.removeListener('end', onEnd);
+      readable.removeListener('error', onError);
     },
   };
 }
@@ -235,7 +265,7 @@ export function createStreamPlugin(): JsonPlugin {
     version: '1.0.0',
 
     install(kernel: JsonKernel) {
-      const streamApi: StreamParser = {
+      const streamApi: StreamApi = {
         parse: parseStream,
         stringify: stringifyToStream,
         parseLines: parseJsonlStream,

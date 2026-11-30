@@ -1,4 +1,4 @@
-import type { JsonPlugin, JsonKernel, JsonConfig } from "./types";
+import type { JsonPlugin, JsonKernel, JsonConfig, JsonInstance } from "./types";
 import { PluginError } from "./errors";
 
 type EventHandler = (...args: unknown[]) => void;
@@ -59,13 +59,18 @@ export class JsonKernelImpl<TContext = unknown>
    * json.use(parsePlugin, stringifyPlugin, queryPlugin);
    * ```
    */
-  use(...plugins: JsonPlugin<TContext>[]): void {
-    for (const plugin of plugins) {
+  use(
+    ...plugins: Array<JsonPlugin<TContext> | readonly JsonPlugin<TContext>[]>
+  ): void {
+    // Presets are arrays of plugins: json.use(preset.full) and
+    // json.use(...preset.full) are both accepted.
+    const flat = plugins.flat() as JsonPlugin<TContext>[];
+    for (const plugin of flat) {
       this.loadPlugin(plugin);
     }
 
     if (this.initialized) {
-      for (const plugin of plugins) {
+      for (const plugin of flat) {
         if (plugin.onInit) {
           plugin.onInit(this.context);
         }
@@ -74,6 +79,12 @@ export class JsonKernelImpl<TContext = unknown>
   }
 
   private loadPlugin(plugin: JsonPlugin<TContext>): void {
+    if (!plugin || typeof plugin.install !== "function" || typeof plugin.name !== "string") {
+      throw new PluginError(
+        "Invalid plugin: expected an object with a name and an install() function",
+        String((plugin as { name?: unknown } | undefined)?.name ?? "unknown"),
+      );
+    }
     if (this.plugins.has(plugin.name)) {
       return;
     }
@@ -132,8 +143,17 @@ export class JsonKernelImpl<TContext = unknown>
       for (const p of this.plugins.values()) {
         try {
           p.install(this);
-        } catch {
-          // Skip errors during reinstall
+        } catch (e) {
+          // Report instead of silently leaving the plugin's methods missing.
+          this.handleError(
+            new PluginError(
+              `Failed to reinstall plugin "${p.name}" after unloading "${name}": ${
+                e instanceof Error ? e.message : String(e)
+              }`,
+              p.name,
+              { originalError: e },
+            ),
+          );
         }
       }
     }
@@ -240,50 +260,40 @@ export class JsonKernelImpl<TContext = unknown>
 export function createJson<TContext = unknown>(
   config: JsonConfig = {},
   context?: TContext,
-): JsonKernel<TContext> & Record<string, Function> {
+): JsonInstance<TContext> {
   const kernel = new JsonKernelImpl<TContext>(config, context);
 
-  // Cache for method lookups to avoid repeated Map.get() calls
-  const methodCache = new Map<string, Function>();
-  const propertyCache = new Map<string, unknown>();
+  // Registered methods are looked up on every access (no caching), so
+  // register/unregister/unload take effect immediately. Only the bound
+  // versions of the kernel's own methods are cached.
+  const boundCache = new Map<string | symbol, Function>();
 
   const handler: ProxyHandler<JsonKernelImpl<TContext>> = {
-    get(target, prop: string) {
-      // Check cache first
-      const cached = methodCache.get(prop);
-      if (cached) {
-        return cached;
+    get(target, prop) {
+      if (typeof prop === "string") {
+        const method = target.methods.get(prop);
+        if (method !== undefined) {
+          return method;
+        }
       }
 
-      const method = target.methods.get(prop);
-      if (method) {
-        methodCache.set(prop, method);
-        return method;
-      }
-
-      // Check property cache
-      const cachedProp = propertyCache.get(prop);
-      if (cachedProp !== undefined) {
-        return cachedProp;
-      }
-
-      const value = target[prop as keyof JsonKernelImpl<TContext>];
-      if (typeof value === 'function') {
-        const bound = value.bind(target);
-        propertyCache.set(prop, bound);
+      const value = Reflect.get(target, prop, target);
+      if (typeof value === "function") {
+        let bound = boundCache.get(prop);
+        if (!bound) {
+          bound = value.bind(target) as Function;
+          boundCache.set(prop, bound);
+        }
         return bound;
       }
-
-      propertyCache.set(prop, value);
       return value;
     },
-    has(target, prop: string) {
-      return target.methods.has(prop) || prop in target;
+    has(target, prop) {
+      return (typeof prop === "string" && target.methods.has(prop)) || prop in target;
     },
   };
 
-  return new Proxy(kernel, handler) as unknown as JsonKernel<TContext> &
-    Record<string, Function>;
+  return new Proxy(kernel, handler) as unknown as JsonInstance<TContext>;
 }
 
-export type { JsonKernel };
+export type { JsonKernel, JsonInstance };

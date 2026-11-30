@@ -1,3 +1,4 @@
+import { JsonPathError } from '../../src/errors';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { json } from '../../src/index';
 import { pathPlugin } from '../../src/plugins/optional/path.plugin';
@@ -154,11 +155,10 @@ describe('JSONPath plugin', () => {
       expect(result).toEqual([]);
     });
 
-    it('should handle filter with invalid comparison value', () => {
-      // Tests filter with invalid right-hand side value
+    it('should reject a filter with a missing comparison value', () => {
+      // Malformed filters used to silently match nothing; now they throw.
       const arr = { items: [{ status: 'active' }] };
-      const result = json.query(arr, '$.items[?(@.status ==)]');
-      expect(result).toEqual([]);
+      expect(() => json.query(arr, '$.items[?(@.status ==)]')).toThrow(JsonPathError);
     });
   });
 

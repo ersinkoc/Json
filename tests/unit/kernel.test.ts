@@ -160,7 +160,7 @@ describe('JsonKernelImpl', () => {
 
       expect(() => kernel.use(plugin)).toThrow('Failed to load plugin');
       expect(onError).toHaveBeenCalled();
-      const errorArg = onError.mock.calls[0][0];
+      const errorArg = onError.mock.calls[0]![0];
       expect(errorArg).toBeInstanceOf(Error);
       expect(errorArg.message).toBe('string error');
     });

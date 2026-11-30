@@ -88,7 +88,7 @@ describe('type plugin', () => {
 
     it('should handle special key names', () => {
       const result = json.infer({ 'key with spaces': 'value' });
-      expect(result).toContain("'key with spaces'");
+      expect(result).toContain('"key with spaces"');
     });
   });
 

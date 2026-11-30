@@ -42,9 +42,8 @@ describe('transform plugin', () => {
         { items: [2] },
         { arrayMerge: 'concat' }
       );
-      // Note: concat option only works at top level, not in nested objects
-      // Nested arrays use default 'replace' strategy
-      expect(result).toEqual({ items: [2] });
+      // arrayMerge applies to nested arrays (it used to be silently ignored)
+      expect(result).toEqual({ items: [1, 2] });
     });
 
     it('should replace arrays by default', () => {

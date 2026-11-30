@@ -5,7 +5,6 @@ import { stringifyPlugin } from '../../src/plugins/core/stringify.plugin';
 import { queryPlugin } from '../../src/plugins/core/query.plugin';
 import { transformPlugin } from '../../src/plugins/optional/transform.plugin';
 import { diffPlugin } from '../../src/plugins/optional/diff.plugin';
-import { patchPlugin } from '../../src/plugins/optional/patch.plugin';
 import { schemaPlugin } from '../../src/plugins/optional/schema.plugin';
 import type { JsonPlugin } from '../../src/types';
 
@@ -196,7 +195,7 @@ describe('Plugin System Integration', () => {
 
       const data: unknown = { name: 'John', age: 30 };
 
-      if ((json as any).is<User>(data, {
+      if (json.is<User>(data, {
         type: 'object',
         properties: {
           name: { type: 'string' },

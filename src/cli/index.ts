@@ -4,7 +4,9 @@
  * Zero-dependency JSON Swiss Army Knife command-line interface
  */
 
+import { readFileSync, writeFileSync } from "node:fs";
 import { createJson } from "../kernel";
+import { VERSION } from "../version";
 import type {
   JsonValue,
   ParseOptions,
@@ -85,7 +87,6 @@ json.use(
 );
 
 // CLI Configuration
-const VERSION = "1.0.1";
 const COMMAND_NAME = "oxog-json";
 
 // Color utilities
@@ -100,8 +101,11 @@ const COLORS = {
   magenta: "\x1b[35m",
 } as const;
 
+const USE_COLOR =
+  !process.env.NO_COLOR && process.env.TERM !== "dumb" && Boolean(process.stdout.isTTY);
+
 function colorize(text: string, color: keyof typeof COLORS): string {
-  return `${COLORS[color]}${text}${COLORS.reset}`;
+  return USE_COLOR ? `${COLORS[color]}${text}${COLORS.reset}` : text;
 }
 
 // ============================================================================
@@ -158,8 +162,7 @@ function registerCommand(command: Command): void {
 
 async function readInput(file?: string): Promise<string> {
   if (file) {
-    const fs = await import("fs");
-    return fs.readFileSync(file, "utf-8");
+    return readFileSync(file, "utf-8");
   }
 
   if (!process.stdin.isTTY) {
@@ -177,8 +180,7 @@ async function readInput(file?: string): Promise<string> {
 
 function writeOutput(content: string, file?: string): void {
   if (file) {
-    const fs = require("fs");
-    fs.writeFileSync(file, content);
+    writeFileSync(file, content.endsWith("\n") ? content : content + "\n");
   } else {
     console.log(content);
   }
@@ -376,9 +378,8 @@ registerCommand({
       writeError("Two files required for diff", 1);
     }
 
-    const fs = await import("fs");
-    const data1 = json.parse(fs.readFileSync(file1, "utf-8"));
-    const data2 = json.parse(fs.readFileSync(file2, "utf-8"));
+    const data1 = json.parse(readFileSync(file1, "utf-8"));
+    const data2 = json.parse(readFileSync(file2, "utf-8"));
 
     const patch = json.diff(data1, data2);
     const result = json.stringify(patch, { indent });
@@ -418,10 +419,9 @@ registerCommand({
       writeError("Two files required: data file and patch file", 1);
     }
 
-    const fs = await import("fs");
-    const data = json.parse(fs.readFileSync(file, "utf-8"));
+    const data = json.parse(readFileSync(file, "utf-8"));
     const patchOps = json.parse(
-      fs.readFileSync(patchFile, "utf-8"),
+      readFileSync(patchFile, "utf-8"),
     ) as JsonPatchOperation[];
 
     const result = json.patch(data, patchOps);
@@ -452,11 +452,10 @@ registerCommand({
       writeError("Schema file required (--schema)", 1);
     }
 
-    const fs = await import("fs");
     const data = await readInput(ctx.input);
     const parsed = json.parse(data);
     const schema = json.parse(
-      fs.readFileSync(schemaFile, "utf-8"),
+      readFileSync(schemaFile, "utf-8"),
     ) as JsonSchema;
 
     const result = json.validate(parsed, schema);
@@ -655,9 +654,8 @@ registerCommand({
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
 
-    const fs = await import("fs");
     const objects = ctx.args.map((file) =>
-      json.parse(fs.readFileSync(file, "utf-8")),
+      json.parse(readFileSync(file, "utf-8")),
     );
 
     if (objects.length < 2) {
@@ -859,6 +857,11 @@ interface ParsedArgs {
   version: boolean;
 }
 
+/**
+ * Parses `<command> [args] [options]`. Options are resolved against the
+ * command's declared options: short flags map to their long names, number
+ * options are converted, and boolean flags never consume the next argument.
+ */
 function parseArgs(argv: string[]): ParsedArgs {
   const result: ParsedArgs = {
     command: "",
@@ -868,71 +871,112 @@ function parseArgs(argv: string[]): ParsedArgs {
     version: false,
   };
 
+  const first = argv[0];
   let i = 0;
-  while (i < argv.length) {
-    const arg = argv[i];
+  if (first !== undefined && !first.startsWith("-")) {
+    result.command = first;
+    i = 1;
+  }
+  const declared = commands[result.command]?.options ?? [];
 
-    if (!arg) {
-      i++;
+  const fail = (message: string): never => {
+    throw new CliUsageError(message);
+  };
+
+  while (i < argv.length) {
+    const arg = argv[i]!;
+    i++;
+
+    if (arg === "--") {
+      result.args.push(...argv.slice(i));
+      break;
+    }
+    if (arg === "-h" || arg === "--help") {
+      result.help = true;
+      continue;
+    }
+    if (arg === "-v" || arg === "--version") {
+      result.version = true;
+      continue;
+    }
+    if (!arg.startsWith("-") || arg === "-") {
+      if (!result.command) {
+        result.command = arg;
+      } else {
+        result.args.push(arg);
+      }
       continue;
     }
 
-    if (arg === "-h" || arg === "--help") {
-      result.help = true;
-      i++;
-    } else if (arg === "-v" || arg === "--version") {
-      result.version = true;
-      i++;
-    } else if (arg.startsWith("-")) {
-      // Parse option
-      const optName = arg.replace(/^-+/, "");
-      let optKey = optName;
-      let optValue: unknown = true;
+    const isLong = arg.startsWith("--");
+    const body = arg.slice(isLong ? 2 : 1);
+    const equalsIdx = body.indexOf("=");
+    const name = equalsIdx >= 0 ? body.slice(0, equalsIdx) : body;
+    const option = declared.find((o) => (isLong ? o.name === name : o.short === name));
+    if (!option) {
+      fail(`Unknown option "${arg}"${result.command ? ` for "${result.command}"` : ""}`);
+    }
+    const opt = option as CliOption;
 
-      // Check if it's a flag with value
-      const equalsIdx = optName.indexOf("=");
-      if (equalsIdx > 0) {
-        optKey = optName.slice(0, equalsIdx);
-        optValue = optName.slice(equalsIdx + 1);
-      } else if (
-        i + 1 < argv.length &&
-        argv[i + 1] &&
-        !argv[i + 1]!.startsWith("-")
-      ) {
-        // Next arg is the value
-        i++;
-        optValue = argv[i]!;
-      }
-
-      result.options[optKey] = optValue;
-      i++;
-    } else if (!result.command) {
-      result.command = arg;
-      i++;
+    let value: unknown;
+    if (opt.type === "boolean") {
+      value = equalsIdx >= 0 ? body.slice(equalsIdx + 1) !== "false" : true;
     } else {
-      result.args.push(arg);
-      i++;
+      if (equalsIdx >= 0) {
+        value = body.slice(equalsIdx + 1);
+      } else if (i < argv.length) {
+        value = argv[i];
+        i++;
+      } else {
+        fail(`Option "${arg}" requires a value`);
+      }
+      if (opt.type === "number") {
+        const n = Number(value);
+        if (!Number.isFinite(n) || String(value).trim() === "") {
+          fail(`Option "${arg}" expects a number, got "${String(value)}"`);
+        }
+        value = n;
+      }
+    }
+    result.options[opt.name] = value;
+  }
+
+  for (const opt of declared) {
+    if (result.options[opt.name] === undefined && opt.default !== undefined) {
+      result.options[opt.name] = opt.default;
     }
   }
 
   return result;
 }
 
+class CliUsageError extends Error {}
+
 // ============================================================================
 // Main Entry Point
 // ============================================================================
 
 async function main(): Promise<void> {
-  const parsed = parseArgs(process.argv.slice(2));
+  let parsed: ParsedArgs;
+  try {
+    parsed = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    writeError(error instanceof Error ? error.message : String(error), 2);
+  }
 
   if (parsed.version) {
     printVersion();
-    process.exit(0);
+    return;
+  }
+
+  if (parsed.command === "help") {
+    printHelp(parsed.args[0]);
+    return;
   }
 
   if (parsed.help || !parsed.command) {
     printHelp(parsed.command);
-    process.exit(0);
+    return;
   }
 
   const command = commands[parsed.command];

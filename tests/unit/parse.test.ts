@@ -196,7 +196,7 @@ describe('reviver', () => {
 
   it('should apply reviver to nested arrays', () => {
     const result = json.parse('{"arr":[[1,2],[3,4]]}', {
-      reviver: (key, value) => {
+      reviver: (_key, value) => {
         if (typeof value === 'number') {
           return value * 2;
         }

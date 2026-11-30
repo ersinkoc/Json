@@ -1,5 +1,5 @@
 import type { JsonKernel, JsonPlugin, PathSegment } from "../../types";
-import { isObject, isArray, deepClone } from "../../utils";
+import { isObject, isArray, deepClone, hasOwn, setOwn } from "../../utils";
 import { parsePath } from "../../utils/path-parser";
 
 function deepFreeze<T>(obj: T): T {
@@ -49,7 +49,9 @@ function immutableSetByPath(
         ? parseInt(segment as string, 10)
         : -1;
 
-  if (isNumeric && index >= 0) {
+  // Numeric segments index arrays (or create one when nothing exists yet);
+  // on an existing object they stay ordinary object keys.
+  if (isNumeric && index >= 0 && (isArray(value) || value === null || value === undefined)) {
     if (!isArray(value)) {
       const arr: unknown[] = [];
       arr[index] = immutableSetByPath(undefined, rest, newValue);
@@ -66,16 +68,18 @@ function immutableSetByPath(
   }
 
   if (isObject(value) || value === null || value === undefined) {
-    const obj = value ? { ...value } : {};
-    if (rest.length === 0) {
-      (obj as Record<string, unknown>)[segment as string] = newValue;
-    } else {
-      (obj as Record<string, unknown>)[segment as string] = immutableSetByPath(
-        (obj as Record<string, unknown>)[segment as string],
-        rest,
-        newValue,
-      );
+    const obj: Record<string, unknown> = {};
+    if (isObject(value)) {
+      for (const k of Object.keys(value)) setOwn(obj, k, value[k]);
     }
+    const key = String(segment);
+    setOwn(
+      obj,
+      key,
+      rest.length === 0
+        ? newValue
+        : immutableSetByPath(hasOwn(obj, key) ? obj[key] : undefined, rest, newValue),
+    );
     return Object.freeze(obj);
   }
 
@@ -104,8 +108,12 @@ function immutableRemoveByPath(
     }
 
     if (isObject(value)) {
-      const result = { ...value };
-      delete result[segment as string];
+      const key = String(segment);
+      if (!hasOwn(value, key)) return value;
+      const result: Record<string, unknown> = {};
+      for (const k of Object.keys(value)) {
+        if (k !== key) setOwn(result, k, value[k]);
+      }
       return Object.freeze(result);
     }
 
@@ -124,11 +132,11 @@ function immutableRemoveByPath(
   }
 
   if (isObject(value)) {
-    const result = { ...value };
-    result[segment as string] = immutableRemoveByPath(
-      result[segment as string],
-      rest,
-    );
+    const key = String(segment);
+    if (!hasOwn(value, key)) return value;
+    const result: Record<string, unknown> = {};
+    for (const k of Object.keys(value)) setOwn(result, k, value[k]);
+    setOwn(result, key, immutableRemoveByPath(value[key], rest));
     return Object.freeze(result);
   }
 
