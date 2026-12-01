@@ -3,6 +3,15 @@ name: Deploy Website
 on:
   push:
     branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/deploy.yml'
+      # The playground bundles the package built from this repo (../dist),
+      # so a change to the library also redeploys the site.
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsup.config.ts'
   workflow_dispatch:
 
 permissions:
