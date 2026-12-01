@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.3] - 2026-12-01
+
+### Fixed
+
+- **`parse5` rejected a line continuation followed by CRLF.** JSON5 allows a backslash
+  followed by a line terminator inside a string to continue it on the next line. With
+  Windows line endings (`\\` + CRLF) `parse5` threw "Unescaped line terminator in
+  string"; the CRLF is now treated as one terminator, like LF, CR, U+2028 and U+2029.
+
 ## [1.1.2] - 2026-12-01
 
 ### Fixed

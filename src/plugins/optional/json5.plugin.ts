@@ -249,8 +249,11 @@ class Json5Parser {
             result += String.fromCharCode(parseInt(hex, 16));
             break;
           }
-          case '\n':
           case '\r':
+            // Line continuation: `\` + CRLF counts as one line terminator
+            if (this.text[this.pos] === '\n') this.pos++;
+            break;
+          case '\n':
           case '\u2028':
           case '\u2029':
             break;
