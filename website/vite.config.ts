@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: '@oxog/json',
         short_name: '@oxog/json',
-        description: 'Advanced TypeScript JSON toolkit with type-safe parsing, validation, querying, and transformation',
+        description: 'Zero-dependency JSON toolkit for TypeScript: parse, query, transform, diff, patch, validate, stream and repair',
         theme_color: '#09090b',
         background_color: '#09090b',
         display: 'standalone',
@@ -63,9 +63,13 @@ export default defineConfig({
     }),
   ],
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-    },
+    // The playground runs the package built from this repo (`npm run build` in
+    // the repo root writes ../dist), so the site always demos the current code.
+    alias: [
+      { find: /^@oxog\/json\/plugins$/, replacement: path.resolve(__dirname, '../dist/plugins/index.js') },
+      { find: /^@oxog\/json$/, replacement: path.resolve(__dirname, '../dist/index.js') },
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+    ],
   },
   build: {
     target: 'esnext',

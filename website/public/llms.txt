@@ -1,6 +1,6 @@
 # @oxog/json
 
-Zero-dependency JSON toolkit for TypeScript.
+Zero-dependency JSON toolkit for TypeScript (v1.1.0). ESM and CommonJS.
 
 ## Install
 
@@ -8,32 +8,36 @@ Zero-dependency JSON toolkit for TypeScript.
 npm install @oxog/json
 ```
 
-## Core API
+## Core API (preloaded on the default `json` export)
 
 ```typescript
 import { json } from '@oxog/json';
 
-// Parse/stringify
-json.parse(text, options?)
-json.safeParse(text)  // Returns { ok, value } | { ok, error }
-json.stringify(value, options?)
+// Parse / stringify (strict RFC 8259; output matches JSON.stringify)
+const data = json.parse('{"user": {"name": "Alice"}}', { maxDepth: 512, maxLength: 10 * 1024 * 1024 });
+const result = json.safeParse('{"a": 1,}'); // { ok: false, error: JsonParseError } — never throws
+json.stringify(data, { indent: 2, sortKeys: true, circular: '[Circular]' });
 
-// Deep property access
-json.get(obj, path, fallback?)
-json.set(obj, path, value)
-json.has(obj, path)
-json.remove(obj, path)
-json.paths(obj)
-
-// Options
-parse: { reviver?, maxDepth?, maxLength? }
-stringify: { indent?, replacer?, circular?, sortKeys? }
+// Deep property access ('users.0.name' and 'users[0].name' are equivalent)
+json.get(data, 'user.name');            // 'Alice'
+json.get(data, 'user.email', 'N/A');    // 'N/A' (fallback)
+json.has(data, 'user.name');            // true
+json.set(data, 'user.role', 'admin');   // returns an updated copy; data is not mutated
+json.remove(data, 'user.name');         // returns an updated copy
+json.paths(data);                       // ['user', 'user.name']
 ```
+
+Options:
+- parse: `reviver`, `maxDepth` (default 512), `maxLength` (default 10 MiB)
+- stringify: `indent` (number or string), `replacer`, `circular` (replacement string, or false to throw), `sortKeys`
+
+`__proto__`, `constructor` and `prototype` keys are treated as ordinary own data everywhere (parse, set, merge, patch, unflatten, ...).
 
 ## Optional Plugins
 
 ```typescript
-import { 
+import { json } from '@oxog/json';
+import {
   pathPlugin,
   transformPlugin,
   diffPlugin,
@@ -46,48 +50,68 @@ import {
   immutablePlugin
 } from '@oxog/json/plugins';
 
-json.use(plugin1, plugin2, ...);
+json.use(diffPlugin, patchPlugin, schemaPlugin); // patchPlugin requires diffPlugin to be loaded first
 ```
 
 ### Available Plugins
 
 - `pathPlugin` - JSONPath: `json.query(data, '$.store.books[*].title')`
 - `transformPlugin` - `merge`, `flatten`, `unflatten`, `pick`, `omit`, `sortKeys`, `mapValues`, `filterValues`
-- `diffPlugin` - `json.diff(before, after)` → RFC 6902 patch
-- `patchPlugin` - `json.patch(obj, ops)`
-- `schemaPlugin` - `json.validate(data, schema)`, `json.compile(schema)`, `json.is(data, schema)`
-- `streamPlugin` - `json.stream.parse(readable)`, `json.stream.parseLines(readable)`
-- `repairPlugin` - `json.repair(text)` → fixed JSON
+- `diffPlugin` - `json.diff(before, after)` → RFC 6902 operations
+- `patchPlugin` - `json.patch(obj, ops)` (atomic, never mutates; throws JsonPatchError), `json.reversePatch(ops, original)`, `json.validatePatch(ops)`
+- `schemaPlugin` - `json.validate(data, schema)` → `{ valid, errors }`, `json.compile(schema)`, `json.is(data, schema)`
+- `streamPlugin` - `json.stream.parse(readable)`, `json.stream.parseLines(readable)`, `json.stream.stringify(data, writable)`, `json.stream.stringifyLines(items, writable)`
+- `repairPlugin` - `json.repair(text)` → repaired JSON text (comments, single quotes, unquoted keys and object values, trailing commas)
 - `json5Plugin` - `json.parse5(text)`, `json.stringify5(value)`
-- `typePlugin` - `json.infer(data, { name })` → TypeScript interface string
-- `immutablePlugin` - `json.freeze(obj)`, `json.immutableSet(obj, path, val)`
+- `typePlugin` - `json.infer(data, { name: 'User' })` → TypeScript interface string
+- `immutablePlugin` - `json.freeze(obj)`, `json.immutableSet(obj, path, val)`, `json.immutableRemove(obj, path)`, `json.clone(obj)`, `json.isFrozen(obj)`
 
 ## Presets
 
+Presets are arrays of plugins; pass them directly or spread them.
+
 ```typescript
+import { json } from '@oxog/json';
 import { preset } from '@oxog/json/plugins';
-json.use(preset.full);      // All plugins
-json.use(preset.minimal);   // transform + repair
-json.use(preset.validation); // schema + type
+
+json.use(preset.full);          // all 10 optional plugins
+json.use(...preset.minimal);    // transform + repair
+json.use(preset.validation);    // schema + type
+json.use(preset.manipulation);  // path + transform + diff + patch
+json.use(preset.formats);       // json5 + repair
+json.use(preset.streaming);     // stream + immutable
+json.use(preset.processing);    // transform + diff + patch + stream
 ```
 
 ## Factory
 
+A new instance has no methods until plugins are loaded.
+
 ```typescript
 import { createJson } from '@oxog/json';
+import { corePlugins } from '@oxog/json/plugins';
+
 const j = createJson({ parse: { maxDepth: 50 } });
+j.use(corePlugins);
+j.parse('[[1]]');
 ```
 
 ## Errors
 
+All errors extend `JsonError` and have a `code`. `json.validate()` does not throw; it returns `{ valid, errors }`.
+
 | Code | Description |
 |------|-------------|
-| JSON_PARSE_ERROR | Invalid JSON |
-| JSON_PATH_ERROR | Invalid path |
-| JSON_SCHEMA_ERROR | Validation failed |
-| PLUGIN_ERROR | Plugin error |
+| JSON_PARSE_ERROR | Invalid JSON (JsonParseError; context has position, line, column) |
+| MAX_LENGTH_ERROR | Input longer than maxLength (MaxLengthError, also a JsonParseError) |
+| MAX_DEPTH_ERROR | Input nested deeper than maxDepth (MaxDepthError) |
+| CIRCULAR_REFERENCE_ERROR | Circular reference in stringify without the `circular` option |
+| JSON_PATH_ERROR | Invalid path or unsupported JSONPath syntax |
+| JSON_PATCH_ERROR | Invalid or failed patch operation; nothing is applied |
+| PLUGIN_ERROR | Invalid plugin, missing plugin dependency, or install failure |
 
 ## Links
 
-- npm: https://npmjs.com/package/@oxog/json
+- Docs: https://json.oxog.dev
+- npm: https://www.npmjs.com/package/@oxog/json
 - GitHub: https://github.com/ersinkoc/json

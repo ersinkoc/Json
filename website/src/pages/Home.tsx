@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LazyCodeBlock } from '@/components/LazyCodeBlock'
+import { VERSION } from '@oxog/json'
 import {
   Package,
   Zap,
@@ -47,7 +48,7 @@ function Hero() {
       <div className="container-custom relative flex flex-col items-center text-center">
         <div className="inline-flex items-center gap-2.5 px-5 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400 font-medium mb-10 animate-fade-in">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          v1.0 — Production Ready
+          v{VERSION}
         </div>
 
         <h1 className="text-5xl sm:text-6xl lg:text-8xl font-extrabold tracking-tight leading-[1.05] mb-8 animate-slide-up">
@@ -90,12 +91,12 @@ function Hero() {
 /* ─── Features ─── */
 
 const features = [
-  { icon: Zap, title: 'Zero Dependencies', desc: 'Lightweight and fast. No external packages, no supply-chain worries.', color: 'text-amber-400', bg: 'bg-amber-400/10' },
-  { icon: Shield, title: '100% Type-Safe', desc: 'Written entirely in TypeScript with full inference and strict types.', color: 'text-emerald-400', bg: 'bg-emerald-400/10' },
-  { icon: Layers, title: 'Plugin Architecture', desc: 'Micro-kernel design — load only what you need with tree-shakable plugins.', color: 'text-cyan-400', bg: 'bg-cyan-400/10' },
-  { icon: GitBranch, title: 'Diff & Patch', desc: 'RFC 6902 compliant diff and patch operations out of the box.', color: 'text-violet-400', bg: 'bg-violet-400/10' },
-  { icon: Wrench, title: 'JSON Repair', desc: 'Automatically fix malformed JSON from LLM outputs and user input.', color: 'text-rose-400', bg: 'bg-rose-400/10' },
-  { icon: Puzzle, title: 'Presets', desc: 'Use full, minimal, or validation presets — or compose your own plugin stack.', color: 'text-blue-400', bg: 'bg-blue-400/10' },
+  { icon: Zap, title: 'Zero Dependencies', desc: 'No runtime dependencies. Ships ESM and CommonJS builds.', color: 'text-amber-400', bg: 'bg-amber-400/10' },
+  { icon: Shield, title: 'Written in TypeScript', desc: 'Type declarations for every export and plugin method. Keys like __proto__ stay plain data, as with JSON.parse.', color: 'text-emerald-400', bg: 'bg-emerald-400/10' },
+  { icon: Layers, title: 'Plugin Architecture', desc: 'Micro-kernel design: parse, stringify and path access are built in; load the other plugins only when you need them.', color: 'text-cyan-400', bg: 'bg-cyan-400/10' },
+  { icon: GitBranch, title: 'Diff & Patch', desc: 'RFC 6902 JSON Patch: diff two documents, apply patches atomically, compute the reverse patch.', color: 'text-violet-400', bg: 'bg-violet-400/10' },
+  { icon: Wrench, title: 'JSON Repair', desc: 'Fixes comments, single quotes, unquoted keys and object values, and trailing commas.', color: 'text-rose-400', bg: 'bg-rose-400/10' },
+  { icon: Puzzle, title: 'Presets', desc: 'Plugin bundles such as full, minimal and validation, or compose your own plugin stack.', color: 'text-blue-400', bg: 'bg-blue-400/10' },
 ]
 
 function Features() {
@@ -107,7 +108,7 @@ function Features() {
             Everything you need for <span className="gradient-text">JSON</span>
           </h2>
           <p className="text-zinc-400 max-w-xl mx-auto text-base leading-relaxed">
-            A complete toolkit that replaces dozens of micro-libraries with one cohesive, well-tested package.
+            Parsing, path access, querying, diffing, validation, streaming and repair in one package.
           </p>
         </div>
 
@@ -133,7 +134,7 @@ const plugins = [
   { name: 'pathPlugin', desc: 'JSONPath queries', example: "json.query(data, '$.store.books[*].title')" },
   { name: 'transformPlugin', desc: 'merge, flatten, pick, omit, mapValues', example: 'json.merge(a, b)' },
   { name: 'diffPlugin', desc: 'RFC 6902 diff', example: 'json.diff(before, after)' },
-  { name: 'patchPlugin', desc: 'Apply JSON patches', example: 'json.patch(obj, ops)' },
+  { name: 'patchPlugin', desc: 'Apply JSON patches (needs diffPlugin)', example: 'json.patch(obj, ops)' },
   { name: 'schemaPlugin', desc: 'JSON Schema validation', example: 'json.validate(data, schema)' },
   { name: 'streamPlugin', desc: 'Streaming JSON parsing', example: 'json.stream.parse(readable)' },
   { name: 'repairPlugin', desc: 'Fix broken JSON', example: 'json.repair(malformed)' },
@@ -151,7 +152,7 @@ function Plugins() {
             <span className="gradient-text">10 Plugins</span>, One Ecosystem
           </h2>
           <p className="text-zinc-400 max-w-xl mx-auto text-base leading-relaxed">
-            Load only what you need. Every plugin is tree-shakable and extends the{' '}
+            Load only what you need. Each plugin adds its methods to the{' '}
             <code className="text-cyan-400 font-mono text-sm bg-cyan-400/10 px-2 py-1 rounded-md">json</code>{' '}
             instance.
           </p>
@@ -181,14 +182,15 @@ const examples = [
     title: 'Parse & Stringify',
     code: `import { json } from '@oxog/json';
 
-// Safe parsing with result type
+// Safe parsing: returns a result object instead of throwing
 const result = json.safeParse('{"name": "world"}');
 if (result.ok) {
-  console.log(result.value);
+  console.log(result.value); // { name: 'world' }
 }
 
 // Pretty print with sorted keys
-json.stringify(data, { indent: 2, sortKeys: true });`,
+json.stringify({ b: 1, a: 2 }, { indent: 2, sortKeys: true });
+// '{\\n  "a": 2,\\n  "b": 1\\n}'`,
   },
   {
     title: 'Deep Access',
@@ -196,10 +198,12 @@ json.stringify(data, { indent: 2, sortKeys: true });`,
 
 const data = { users: [{ name: 'Alice', age: 30 }] };
 
-json.get(data, 'users.0.name');       // "Alice"
-json.set(data, 'users.0.role', 'admin');
-json.has(data, 'users.0.email');      // false
-json.remove(data, 'users.0.age');`,
+json.get(data, 'users[0].name');   // 'Alice'
+json.has(data, 'users[0].email');  // false
+
+// set and remove return an updated copy; data is not mutated
+const withRole = json.set(data, 'users[0].role', 'admin');
+const withoutAge = json.remove(data, 'users[0].age');`,
   },
   {
     title: 'Plugins',
@@ -212,12 +216,15 @@ const changes = json.diff(
   { name: 'Alice', age: 30 },
   { name: 'Alice', age: 31, role: 'admin' }
 );
+// [{ op: 'replace', path: '/age', value: 31 },
+//  { op: 'add', path: '/role', value: 'admin' }]
 
-const valid = json.validate(data, {
+const result = json.validate({ name: 'Alice' }, {
   type: 'object',
   properties: { name: { type: 'string' } },
   required: ['name']
-});`,
+});
+// { valid: true, errors: [] }`,
   },
 ]
 
@@ -275,7 +282,7 @@ function CTA() {
           Ready to simplify your <span className="gradient-text">JSON workflow</span>?
         </h2>
         <p className="text-zinc-400 max-w-lg mx-auto mb-12 text-base leading-relaxed">
-          Install in seconds. Replace a dozen packages with one.
+          One install, zero runtime dependencies.
         </p>
         <div className="flex flex-wrap gap-4 justify-center">
           <a

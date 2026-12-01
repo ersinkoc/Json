@@ -17,7 +17,9 @@
     /* Path aliases */
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@oxog/json": ["../dist/index.d.ts"],
+      "@oxog/json/plugins": ["../dist/plugins/index.d.ts"]
     },
 
     /* Linting */

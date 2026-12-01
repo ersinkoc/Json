@@ -1,6 +1,20 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback } from 'react'
 import { LazyCodeBlock } from '@/components/LazyCodeBlock'
-import { Play, RotateCcw, Braces, AlignLeft, CheckCircle2, AlertCircle } from 'lucide-react'
+import { Play, RotateCcw, Braces, AlignLeft, CheckCircle2, AlertCircle, Wrench } from 'lucide-react'
+import { createJson, VERSION } from '@oxog/json'
+import { corePlugins, repairPlugin } from '@oxog/json/plugins'
+
+// Every action below runs the real @oxog/json package (built from this repo).
+const json = createJson()
+json.use(corePlugins, repairPlugin)
+
+function describeError(e: unknown): string {
+  if (!(e instanceof Error)) return 'Unknown error'
+  const code = (e as { code?: unknown }).code
+  const ctx = (e as { context?: { line?: number; column?: number } }).context
+  const where = ctx?.line !== undefined && ctx?.column !== undefined ? ` (line ${ctx.line}, column ${ctx.column})` : ''
+  return `${typeof code === 'string' ? `${code}: ` : ''}${e.message}${where}`
+}
 
 const THEME = 'tokyo-night'
 
@@ -15,10 +29,17 @@ const sampleInputs: Record<string, string> = {
   }
 }`,
   nested: `{"users":[{"id":1,"name":"Alice","settings":{"theme":"dark","lang":"en"}},{"id":2,"name":"Bob","settings":{"theme":"light","lang":"tr"}}]}`,
-  broken: `{name: "Alice", age: 30, 'hobbies': ["reading", coding], address: {city: "Istanbul",}}`,
+  broken: `{
+  // comments, single quotes, unquoted keys and trailing commas
+  name: 'Alice',
+  age: 30,
+  role: admin,
+  hobbies: ['reading', 'coding',],
+  address: {city: "Istanbul",},
+}`,
 }
 
-type Action = 'parse' | 'format' | 'minify' | 'validate' | 'paths'
+type Action = 'format' | 'minify' | 'validate' | 'paths' | 'repair'
 
 export default function Playground() {
   const [input, setInput] = useState(sampleInputs.basic)
@@ -26,74 +47,53 @@ export default function Playground() {
   const [error, setError] = useState('')
   const [activeAction, setActiveAction] = useState<Action | null>(null)
 
-  // Cache parsed JSON to avoid re-parsing for different actions
-  const parsedData = useMemo(() => {
-    if (!input.trim()) return null
-    try {
-      return JSON.parse(input)
-    } catch {
-      return null
-    }
-  }, [input])
-
   const run = useCallback((action: Action) => {
     setError('')
     setActiveAction(action)
 
-    // Use cached parsed data instead of parsing again
-    const parsed = parsedData
-
-    if (!parsed && action !== 'validate') {
-      setError('Invalid JSON - please fix input first')
-      setOutput('')
-      return
-    }
-
     try {
       switch (action) {
-        case 'parse':
         case 'format': {
-          setOutput(JSON.stringify(parsed, null, 2))
+          setOutput(json.stringify(json.parse(input), { indent: 2 }))
           break
         }
         case 'minify': {
-          setOutput(JSON.stringify(parsed))
+          setOutput(json.stringify(json.parse(input)))
           break
         }
         case 'validate': {
-          // Try to parse and return result
-          JSON.parse(input)
-          setOutput('{ "valid": true, "message": "Valid JSON" }')
+          const result = json.safeParse(input)
+          setOutput(
+            result.ok
+              ? json.stringify({ ok: true }, { indent: 2 })
+              : json.stringify({ ok: false, error: describeError(result.error) }, { indent: 2 }),
+          )
           break
         }
         case 'paths': {
-          const paths: string[] = []
-          const walk = (obj: unknown, prefix: string) => {
-            if (obj && typeof obj === 'object') {
-              for (const [key, val] of Object.entries(obj as Record<string, unknown>)) {
-                const p = prefix ? `${prefix}.${key}` : key
-                paths.push(p)
-                walk(val, p)
-              }
-            }
-          }
-          walk(parsed, '')
-          setOutput(JSON.stringify(paths, null, 2))
+          setOutput(json.stringify(json.paths(json.parse(input)), { indent: 2 }))
+          break
+        }
+        case 'repair': {
+          setOutput(json.repair(input))
           break
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unknown error')
+      setError(describeError(e))
       setOutput('')
     }
-  }, [input, parsedData])
+  }, [input])
 
   return (
     <div className="container-custom py-16 sm:py-20">
       <div className="mb-12">
         <h1 className="text-3xl sm:text-4xl font-bold text-white mb-3">Playground</h1>
         <p className="text-zinc-400 text-base leading-relaxed">
-          Experiment with JSON operations interactively. Paste your JSON and try the actions below.
+          Every action runs <code className="text-cyan-300 font-mono text-sm">@oxog/json</code> v{VERSION} in your browser:{' '}
+          <code className="text-cyan-300 font-mono text-sm">parse</code>, <code className="text-cyan-300 font-mono text-sm">stringify</code>,{' '}
+          <code className="text-cyan-300 font-mono text-sm">safeParse</code>, <code className="text-cyan-300 font-mono text-sm">paths</code> and{' '}
+          <code className="text-cyan-300 font-mono text-sm">repair</code>. Try the broken sample with Repair.
         </p>
       </div>
 
@@ -118,6 +118,7 @@ export default function Playground() {
           { action: 'minify' as Action, icon: Braces, label: 'Minify' },
           { action: 'validate' as Action, icon: CheckCircle2, label: 'Validate' },
           { action: 'paths' as Action, icon: Play, label: 'Get Paths' },
+          { action: 'repair' as Action, icon: Wrench, label: 'Repair' },
         ]).map((btn) => (
           <button
             key={btn.action}

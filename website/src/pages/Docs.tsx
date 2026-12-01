@@ -70,7 +70,7 @@ export default function Docs() {
                 code={`import { json } from '@oxog/json';
 
 const data = json.parse('{"hello": "world"}');
-console.log(data); // { hello: "world" }`}
+console.log(data); // { hello: 'world' }`}
                 language="typescript"
                 theme={THEME}
                 lineNumbers
@@ -85,25 +85,34 @@ console.log(data); // { hello: "world" }`}
               <Box size={20} className="text-violet-400" /> Core API
             </h2>
             <p className="text-zinc-400 mb-8 leading-relaxed text-base">
-              Parse and stringify JSON with enhanced options like depth limits and circular reference handling.
+              Parse and stringify JSON with depth and size limits and circular reference handling. Parsing is
+              strict RFC 8259 and stringify output matches <code className="text-cyan-300 font-mono text-sm">JSON.stringify</code>.
+              Keys such as <code className="text-cyan-300 font-mono text-sm">__proto__</code> are kept as ordinary own
+              properties, exactly like <code className="text-cyan-300 font-mono text-sm">JSON.parse</code>.
             </p>
             <LazyCodeBlock
               code={`import { json } from '@oxog/json';
 
-// Parse with options
-json.parse(text, { reviver?, maxDepth?, maxLength? })
+const text = '{"name": "Alice", "tags": ["a", "b"]}';
+
+// Parse with options (defaults: maxDepth 512, maxLength 10 MiB)
+const data = json.parse(text, {
+  maxDepth: 64,          // deeper input throws MaxDepthError
+  maxLength: 1_000_000,  // longer input throws MaxLengthError
+  reviver: (key, value) => value, // same semantics as JSON.parse
+});
 
 // Safe parse — never throws
-const result = json.safeParse(text);
-// Returns { ok: true, value } | { ok: false, error }
+const result = json.safeParse('{"a": 1,}');
+// { ok: false, error: JsonParseError } — result.error.code === 'JSON_PARSE_ERROR'
 
 // Stringify with options
-json.stringify(value, {
-  indent?: number,    // Pretty print indentation
-  replacer?,          // Custom replacer function
-  circular?: boolean, // Handle circular references
-  sortKeys?: boolean  // Sort object keys alphabetically
-})`}
+json.stringify(data, {
+  indent: 2,              // number of spaces, or an indent string
+  sortKeys: true,         // sort object keys alphabetically
+  circular: '[Circular]', // replace circular references instead of throwing
+  replacer: (key, value) => value, // same semantics as JSON.stringify
+});`}
               language="typescript"
               theme={THEME}
               lineNumbers
@@ -118,7 +127,10 @@ json.stringify(value, {
               <ChevronRight size={20} className="text-emerald-400" /> Deep Property Access
             </h2>
             <p className="text-zinc-400 mb-8 leading-relaxed text-base">
-              Access deeply nested properties with dot-notation paths. Safe and type-aware.
+              Access deeply nested properties with dot or bracket paths (<code className="text-cyan-300 font-mono text-sm">users.0.name</code> and{' '}
+              <code className="text-cyan-300 font-mono text-sm">users[0].name</code> are equivalent).{' '}
+              <code className="text-cyan-300 font-mono text-sm">set</code> and <code className="text-cyan-300 font-mono text-sm">remove</code> return an
+              updated copy and never mutate their input.
             </p>
             <LazyCodeBlock
               code={`import { json } from '@oxog/json';
@@ -129,13 +141,15 @@ const data = {
   ]
 };
 
-json.get(data, 'users.0.name');          // "Alice"
-json.get(data, 'users.0.email', 'N/A'); // "N/A" (fallback)
-json.set(data, 'users.0.role', 'admin');
-json.has(data, 'users.0.settings.theme'); // true
-json.remove(data, 'users.0.settings.theme');
+json.get(data, 'users[0].name');           // 'Alice'
+json.get(data, 'users[0].email', 'N/A');   // 'N/A' (fallback)
+json.has(data, 'users[0].settings.theme'); // true
+
+const updated = json.set(data, 'users[0].role', 'admin');      // copy with role added
+const trimmed = json.remove(data, 'users[0].settings.theme');  // copy without theme
+
 json.paths(data);
-// ["users", "users.0", "users.0.name", "users.0.settings"]`}
+// ['users', 'users[0]', 'users[0].name', 'users[0].settings', 'users[0].settings.theme']`}
               language="typescript"
               theme={THEME}
               lineNumbers
@@ -150,29 +164,42 @@ json.paths(data);
               <Puzzle size={20} className="text-rose-400" /> Plugins
             </h2>
             <p className="text-zinc-400 mb-8 leading-relaxed text-base">
-              Extend functionality with tree-shakable plugins. Each plugin adds new methods to the json instance.
+              Extend functionality with plugins. Each plugin adds new methods to the json instance.{' '}
+              <code className="text-cyan-300 font-mono text-sm">patchPlugin</code> depends on{' '}
+              <code className="text-cyan-300 font-mono text-sm">diffPlugin</code>, so load diff first. Patches are
+              applied atomically and never mutate the input: an invalid operation throws{' '}
+              <code className="text-cyan-300 font-mono text-sm">JsonPatchError</code> and nothing is applied.
             </p>
             <LazyCodeBlock
               code={`import { json } from '@oxog/json';
 import {
   pathPlugin,       // JSONPath: json.query(data, '$.store.books[*].title')
-  transformPlugin,  // merge, flatten, unflatten, pick, omit, sortKeys
-  diffPlugin,       // json.diff(before, after) → RFC 6902 patch
-  patchPlugin,      // json.patch(obj, ops)
-  schemaPlugin,     // json.validate(data, schema), json.compile(schema)
-  streamPlugin,     // json.stream.parse(readable)
-  repairPlugin,     // json.repair(text) → fixed JSON
+  transformPlugin,  // merge, flatten, unflatten, pick, omit, sortKeys, mapValues, filterValues
+  diffPlugin,       // json.diff(before, after) → RFC 6902 operations
+  patchPlugin,      // json.patch(obj, ops), json.reversePatch(ops, original) (requires diffPlugin)
+  schemaPlugin,     // json.validate(data, schema), json.compile(schema), json.is(data, schema)
+  streamPlugin,     // json.stream.parse(readable), json.stream.parseLines(readable)
+  repairPlugin,     // json.repair(text) → repaired JSON text
   json5Plugin,      // json.parse5(text), json.stringify5(value)
   typePlugin,       // json.infer(data, { name }) → TypeScript interface
   immutablePlugin   // json.freeze(obj), json.immutableSet(obj, path, val)
 } from '@oxog/json/plugins';
 
-json.use(diffPlugin, schemaPlugin, repairPlugin);
+json.use(diffPlugin, patchPlugin, schemaPlugin, repairPlugin);
 
-// Now you can use:
-const changes = json.diff(objA, objB);
-const isValid = json.validate(data, schema);
-const fixed = json.repair(brokenJson);`}
+const before = { name: 'Alice', tags: ['a'] };
+const after = { name: 'Alice', tags: ['a', 'b'] };
+
+const changes = json.diff(before, after);
+// [{ op: 'replace', path: '/tags', value: ['a', 'b'] }]
+json.patch(before, changes);
+// { name: 'Alice', tags: ['a', 'b'] } (before is unchanged)
+
+json.validate(after, { type: 'object', required: ['name'] });
+// { valid: true, errors: [] }
+
+json.repair("{name: 'Alice', tags: ['a',],}");
+// '{"name": "Alice", "tags": ["a"]}'`}
               language="typescript"
               theme={THEME}
               lineNumbers
@@ -187,15 +214,20 @@ const fixed = json.repair(brokenJson);`}
               <BookOpen size={20} className="text-amber-400" /> Presets
             </h2>
             <p className="text-zinc-400 mb-8 leading-relaxed text-base">
-              Pre-configured plugin bundles for common use cases.
+              Pre-configured plugin bundles for common use cases. Presets are arrays of plugins: pass them
+              directly or spread them. Loading a plugin that is already loaded is a no-op.
             </p>
             <LazyCodeBlock
               code={`import { json } from '@oxog/json';
 import { preset } from '@oxog/json/plugins';
 
-json.use(preset.full);        // All plugins
-json.use(preset.minimal);     // transform + repair
-json.use(preset.validation);  // schema + type`}
+json.use(preset.full);          // all 10 optional plugins
+json.use(...preset.minimal);    // transform + repair (spreading works too)
+json.use(preset.validation);    // schema + type
+json.use(preset.manipulation);  // path + transform + diff + patch
+json.use(preset.formats);       // json5 + repair
+json.use(preset.streaming);     // stream + immutable
+json.use(preset.processing);    // transform + diff + patch + stream`}
               language="typescript"
               theme={THEME}
               lineNumbers
@@ -210,16 +242,20 @@ json.use(preset.validation);  // schema + type`}
               <Box size={20} className="text-blue-400" /> Factory
             </h2>
             <p className="text-zinc-400 mb-8 leading-relaxed text-base">
-              Create isolated json instances with custom default options.
+              Create isolated json instances with custom default options. A new instance starts with no
+              methods: load <code className="text-cyan-300 font-mono text-sm">corePlugins</code> (parse, stringify,
+              get/set/has/remove/paths) plus any optional plugins you need.
             </p>
             <LazyCodeBlock
               code={`import { createJson } from '@oxog/json';
+import { corePlugins, schemaPlugin } from '@oxog/json/plugins';
 
 const j = createJson({
   parse: { maxDepth: 50 }
 });
+j.use(corePlugins, schemaPlugin);
 
-j.parse(deeplyNestedJson);`}
+j.parse('[[1]]'); // [[1]]; input nested deeper than 50 levels throws MaxDepthError`}
               language="typescript"
               theme={THEME}
               lineNumbers
@@ -234,7 +270,10 @@ j.parse(deeplyNestedJson);`}
               <AlertTriangle size={20} className="text-orange-400" /> Error Codes
             </h2>
             <p className="text-zinc-400 mb-8 leading-relaxed text-base">
-              All errors include a machine-readable code for programmatic error handling.
+              All errors extend <code className="text-cyan-300 font-mono text-sm">JsonError</code> and include a
+              machine-readable <code className="text-cyan-300 font-mono text-sm">code</code>. Schema validation does not
+              throw: <code className="text-cyan-300 font-mono text-sm">json.validate()</code> returns{' '}
+              <code className="text-cyan-300 font-mono text-sm">{'{ valid, errors }'}</code>.
             </p>
             <div className="overflow-x-auto rounded-xl border border-white/8">
               <table className="w-full text-sm">
@@ -246,10 +285,13 @@ j.parse(deeplyNestedJson);`}
                 </thead>
                 <tbody>
                   {[
-                    ['JSON_PARSE_ERROR', 'Invalid JSON input'],
-                    ['JSON_PATH_ERROR', 'Invalid property path'],
-                    ['JSON_SCHEMA_ERROR', 'Schema validation failed'],
-                    ['PLUGIN_ERROR', 'Plugin runtime error'],
+                    ['JSON_PARSE_ERROR', 'Invalid JSON input (JsonParseError; context has position, line, column)'],
+                    ['MAX_LENGTH_ERROR', 'Input longer than maxLength (MaxLengthError, also a JsonParseError)'],
+                    ['MAX_DEPTH_ERROR', 'Input nested deeper than maxDepth (MaxDepthError)'],
+                    ['CIRCULAR_REFERENCE_ERROR', 'stringify hit a circular reference and no circular option was set'],
+                    ['JSON_PATH_ERROR', 'Invalid path or unsupported JSONPath syntax'],
+                    ['JSON_PATCH_ERROR', 'Invalid or failed JSON Patch operation; nothing is applied'],
+                    ['PLUGIN_ERROR', 'Invalid plugin, missing plugin dependency, or install failure'],
                   ].map(([code, desc]) => (
                     <tr key={code} className="border-b border-white/5 last:border-0">
                       <td className="px-6 py-4 font-mono text-cyan-300 text-xs">{code}</td>
