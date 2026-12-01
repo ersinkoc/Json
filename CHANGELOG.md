@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-01
+
+### Fixed
+
+- **`get(name)` / `has(name)` with the query plugin loaded.** `JsonInstance` types
+  these as the kernel's method lookup, but the query plugin's `get(obj, path)` /
+  `has(obj, path)` shadowed them, so on the default `json` export
+  `json.has('anything')` returned `true` and `json.get('parse')` returned the string
+  `'parse'`. A call with a single string argument is the method lookup again
+  (`json.has('nope')` → `false`, `json.get('parse')` → the parse function);
+  `get(obj, path, fallback?)` / `has(obj, path)` are unchanged.
+
 ## [1.1.1] - 2026-12-01
 
 ### Fixed

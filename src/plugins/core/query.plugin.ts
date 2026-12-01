@@ -185,7 +185,10 @@ export function createQueryPlugin(): JsonPlugin {
        * // => 'Anonymous'
        * ```
        */
-      kernel.register('get', (obj: unknown, path: string, fallback?: unknown): unknown => {
+      kernel.register('get', (...args: unknown[]): unknown => {
+        // `get(name)` is the kernel's method lookup, which this overload shadows
+        if (args.length === 1 && typeof args[0] === 'string') return kernel.get(args[0]);
+        const [obj, path, fallback] = args as [unknown, string, unknown];
         const segments = getCachedSegments(path);
         const result = getByPath(obj, segments);
         return isUndefined(result) ? fallback : result;
@@ -227,7 +230,10 @@ export function createQueryPlugin(): JsonPlugin {
        * // => true
        * ```
        */
-      kernel.register('has', (obj: unknown, path: string): boolean => {
+      kernel.register('has', (...args: unknown[]): boolean => {
+        // `has(name)` is the kernel's method lookup, which this overload shadows
+        if (args.length === 1 && typeof args[0] === 'string') return kernel.has(args[0]);
+        const [obj, path] = args as [unknown, string];
         const segments = getCachedSegments(path);
         return hasByPath(obj, segments);
       }, 'query');
