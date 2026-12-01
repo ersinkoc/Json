@@ -1,6 +1,84 @@
 import type { JsonPlugin, JsonKernel, JsonConfig, JsonInstance } from "./types";
 import { PluginError } from "./errors";
 
+/**
+ * Methods typed on `JsonInstance` (see `JsonMethods`) mapped to the bundled
+ * plugin that registers them and that plugin's export name. Used to turn
+ * "json.diff is not a function" into an error that says which plugin to load.
+ */
+const PLUGIN_METHODS: Readonly<Record<string, readonly [plugin: string, exportName: string]>> = {
+  parse: ["parse", "parsePlugin"],
+  safeParse: ["parse", "parsePlugin"],
+  stringify: ["stringify", "stringifyPlugin"],
+  set: ["query", "queryPlugin"],
+  remove: ["query", "queryPlugin"],
+  paths: ["query", "queryPlugin"],
+  query: ["path", "pathPlugin"],
+  merge: ["transform", "transformPlugin"],
+  flatten: ["transform", "transformPlugin"],
+  unflatten: ["transform", "transformPlugin"],
+  pick: ["transform", "transformPlugin"],
+  omit: ["transform", "transformPlugin"],
+  sortKeys: ["transform", "transformPlugin"],
+  mapValues: ["transform", "transformPlugin"],
+  filterValues: ["transform", "transformPlugin"],
+  diff: ["diff", "diffPlugin"],
+  patch: ["patch", "patchPlugin"],
+  validatePatch: ["patch", "patchPlugin"],
+  reversePatch: ["patch", "patchPlugin"],
+  validate: ["schema", "schemaPlugin"],
+  compile: ["schema", "schemaPlugin"],
+  is: ["schema", "schemaPlugin"],
+  repair: ["repair", "repairPlugin"],
+  parse5: ["json5", "json5Plugin"],
+  stringify5: ["json5", "json5Plugin"],
+  infer: ["type", "typePlugin"],
+  stream: ["stream", "streamPlugin"],
+  freeze: ["immutable", "immutablePlugin"],
+  immutableSet: ["immutable", "immutablePlugin"],
+  immutableRemove: ["immutable", "immutablePlugin"],
+  clone: ["immutable", "immutablePlugin"],
+  isFrozen: ["immutable", "immutablePlugin"],
+};
+
+/** The error thrown when a bundled plugin's method is used before the plugin is loaded. */
+function missingPluginError(method: string, [plugin, exportName]: readonly [string, string]): PluginError {
+  const core = plugin === "parse" || plugin === "stringify" || plugin === "query";
+  // patchPlugin declares a dependency on diffPlugin, which must be loaded first.
+  const plugins = plugin === "patch" ? `diffPlugin, ${exportName}` : exportName;
+  const load = core ? `.use(${plugins}) or .use(corePlugins)` : `.use(${plugins})`;
+  const imports = core ? `${plugins}, corePlugins` : plugins;
+  return new PluginError(
+    `${method}() is provided by the "${plugin}" plugin, which is not loaded on this instance. ` +
+      `Load it first with ${load} (import { ${imports} } from '@oxog/json/plugins').`,
+    plugin,
+    { method },
+  );
+}
+
+const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
+
+/**
+ * Placeholder returned for a known plugin method that is not registered: calling
+ * it (or, for `stream`, any of its methods) throws a {@link PluginError} naming
+ * the plugin to load instead of "x is not a function".
+ */
+function missingPluginMethod(method: string): unknown {
+  const owner = PLUGIN_METHODS[method]!;
+  const failing = (name: string) => (): never => {
+    throw missingPluginError(name, owner);
+  };
+  if (method === "stream") {
+    return Object.freeze({
+      parse: failing("stream.parse"),
+      stringify: failing("stream.stringify"),
+      parseLines: failing("stream.parseLines"),
+      stringifyLines: failing("stream.stringifyLines"),
+    });
+  }
+  return failing(method);
+}
+
 type EventHandler = (...args: unknown[]) => void;
 
 class SimpleEventEmitter {
@@ -191,10 +269,18 @@ export class JsonKernelImpl<TContext = unknown>
   }
 
   has(name: string): boolean {
+    if (typeof name !== "string") {
+      // `has(obj, path)` is the query plugin's method; without it this would silently return false.
+      throw missingPluginError("has", ["query", "queryPlugin"]);
+    }
     return this.methods.has(name);
   }
 
   get<T extends Function>(name: string): T | undefined {
+    if (typeof name !== "string") {
+      // `get(obj, path, fallback?)` is the query plugin's method; without it this would silently return undefined.
+      throw missingPluginError("get", ["query", "queryPlugin"]);
+    }
     return this.methods.get(name) as T | undefined;
   }
 
@@ -229,6 +315,11 @@ export class JsonKernelImpl<TContext = unknown>
   call<T>(name: string, ...args: unknown[]): T {
     const method = this.methods.get(name);
     if (!method) {
+      if (typeof name === "string" && hasOwn(PLUGIN_METHODS, name)) {
+        const error = missingPluginError(name, PLUGIN_METHODS[name]!);
+        error.message = `Method "${name}" not found: ${error.message}`;
+        throw error;
+      }
       throw new Error(`Method "${name}" not found`);
     }
     return method(...args) as T;
@@ -267,6 +358,9 @@ export function createJson<TContext = unknown>(
   // register/unregister/unload take effect immediately. Only the bound
   // versions of the kernel's own methods are cached.
   const boundCache = new Map<string | symbol, Function>();
+  // Placeholders for bundled-plugin methods that are not loaded (they throw a
+  // PluginError naming the plugin); a registered method always wins over them.
+  const missingCache = new Map<string, unknown>();
 
   const handler: ProxyHandler<JsonKernelImpl<TContext>> = {
     get(target, prop) {
@@ -278,6 +372,14 @@ export function createJson<TContext = unknown>(
       }
 
       const value = Reflect.get(target, prop, target);
+      if (value === undefined && typeof prop === "string" && hasOwn(PLUGIN_METHODS, prop)) {
+        let stub = missingCache.get(prop);
+        if (stub === undefined) {
+          stub = missingPluginMethod(prop);
+          missingCache.set(prop, stub);
+        }
+        return stub;
+      }
       if (typeof value === "function") {
         let bound = boundCache.get(prop);
         if (!bound) {

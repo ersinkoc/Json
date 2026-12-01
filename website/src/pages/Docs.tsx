@@ -244,7 +244,9 @@ json.use(preset.processing);    // transform + diff + patch + stream`}
             <p className="text-zinc-400 mb-8 leading-relaxed text-base">
               Create isolated json instances with custom default options. A new instance starts with no
               methods: load <code className="text-cyan-300 font-mono text-sm">corePlugins</code> (parse, stringify,
-              get/set/has/remove/paths) plus any optional plugins you need.
+              get/set/has/remove/paths) plus any optional plugins you need. Calling a method before its plugin is
+              loaded throws a <code className="text-cyan-300 font-mono text-sm">PluginError</code> that names the
+              plugin to load.
             </p>
             <LazyCodeBlock
               code={`import { createJson } from '@oxog/json';
@@ -255,7 +257,15 @@ const j = createJson({
 });
 j.use(corePlugins, schemaPlugin);
 
-j.parse('[[1]]'); // [[1]]; input nested deeper than 50 levels throws MaxDepthError`}
+j.parse('[[1]]'); // [[1]]; input nested deeper than 50 levels throws MaxDepthError
+
+'diff' in j; // false: diffPlugin is not loaded
+try {
+  j.diff({ a: 1 }, { a: 2 });
+} catch (e) {
+  // PluginError (code PLUGIN_ERROR): diff() is provided by the "diff" plugin, which is not
+  // loaded on this instance. Load it first with .use(diffPlugin) (import { diffPlugin } from '@oxog/json/plugins').
+}`}
               language="typescript"
               theme={THEME}
               lineNumbers
@@ -291,7 +301,7 @@ j.parse('[[1]]'); // [[1]]; input nested deeper than 50 levels throws MaxDepthEr
                     ['CIRCULAR_REFERENCE_ERROR', 'stringify hit a circular reference and no circular option was set'],
                     ['JSON_PATH_ERROR', 'Invalid path or unsupported JSONPath syntax'],
                     ['JSON_PATCH_ERROR', 'Invalid or failed JSON Patch operation; nothing is applied'],
-                    ['PLUGIN_ERROR', 'Invalid plugin, missing plugin dependency, or install failure'],
+                    ['PLUGIN_ERROR', 'Invalid plugin, missing plugin dependency, install failure, or a plugin method used before its plugin is loaded'],
                   ].map(([code, desc]) => (
                     <tr key={code} className="border-b border-white/5 last:border-0">
                       <td className="px-6 py-4 font-mono text-cyan-300 text-xs">{code}</td>

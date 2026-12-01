@@ -80,6 +80,24 @@ json.use(...preset.processing);   // transform + diff + patch + stream
 `@oxog/json` and `@oxog/json/plugins` share one copy of the kernel and the
 error classes, so `instanceof JsonError` works for errors thrown by plugins.
 
+The default `json` export comes with the core plugins (parse, stringify, query)
+loaded. Instances from `createJson()` start with none:
+
+```typescript
+import { createJson } from '@oxog/json';
+import { corePlugins, diffPlugin } from '@oxog/json/plugins';
+
+const j = createJson({ parse: { maxDepth: 50 } });
+j.use(corePlugins, diffPlugin);
+```
+
+The TypeScript types list every bundled plugin's methods, whether or not the
+plugin is loaded. Calling one before its plugin is loaded throws a
+`PluginError` (code `PLUGIN_ERROR`) that names the plugin to load, e.g.
+`diff() is provided by the "diff" plugin, which is not loaded on this instance.
+Load it first with .use(diffPlugin) ...`. Use `'diff' in j` to check whether a
+method is available.
+
 ### JSONPath
 
 ```typescript
@@ -267,7 +285,7 @@ are fine; only real cycles are reported.
 | `JSON_PATH_ERROR` | Invalid path |
 | `JSON_SCHEMA_ERROR` | Validation failed |
 | `JSON_PATCH_ERROR` | Invalid patch |
-| `PLUGIN_ERROR` | Plugin error |
+| `PLUGIN_ERROR` | Invalid plugin, missing plugin dependency, install failure, or a plugin method used before its plugin is loaded |
 | `MAX_DEPTH_ERROR` | Depth exceeded |
 | `MAX_LENGTH_ERROR` | Length exceeded (`MaxLengthError`, a `JsonParseError`) |
 | `CIRCULAR_REFERENCE_ERROR` | Circular reference in `stringify` |

@@ -75,8 +75,13 @@ json.use(preset.validation); // schema + type
 
 ```typescript
 import { createJson } from '@oxog/json';
+import { corePlugins } from '@oxog/json/plugins';
 const j = createJson({ parse: { maxDepth: 50 } });
+j.use(corePlugins); // a new instance has no methods until plugins are loaded
 ```
+
+Calling a plugin method (e.g. `j.diff`) before its plugin is loaded throws a
+`PluginError` naming the plugin to load.
 
 ## Errors
 
@@ -85,7 +90,7 @@ const j = createJson({ parse: { maxDepth: 50 } });
 | JSON_PARSE_ERROR | Invalid JSON |
 | JSON_PATH_ERROR | Invalid path |
 | JSON_SCHEMA_ERROR | Validation failed |
-| PLUGIN_ERROR | Plugin error |
+| PLUGIN_ERROR | Plugin error (including a plugin method used before its plugin is loaded) |
 
 ## Links
 

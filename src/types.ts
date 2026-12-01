@@ -171,7 +171,9 @@ export type JsonPatchInput = JsonPatchOperation | { op: string; path: string; [k
 /**
  * Signatures of the methods registered by the bundled plugins. They are only
  * callable after the corresponding plugin is loaded (core plugins are
- * preloaded on the default `json` export).
+ * preloaded on the default `json` export); before that, calling one throws a
+ * `PluginError` naming the plugin to load. `name in instance` tells whether a
+ * method is currently registered.
  */
 export interface JsonMethods {
   // parse / stringify / query (core)

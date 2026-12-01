@@ -141,7 +141,9 @@ describe('kernel', () => {
     expect(k.parse('1')).toBe(1);
     k.unload('parse');
     expect(k.has('parse')).toBe(false);
-    expect(k.parse).toBeUndefined();
+    // 1.1.1: the method is gone; calling it says which plugin to load
+    expect(() => k.parse('1')).toThrow(PluginError);
+    expect(() => k.parse('1')).toThrow('"parse" plugin, which is not loaded');
   });
 
   it('re-registering a method is visible immediately', () => {

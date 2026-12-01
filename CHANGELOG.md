@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-01
+
+### Fixed
+
+- **Plugin methods used before their plugin is loaded now say which plugin to load.**
+  The `JsonInstance` type lists every bundled plugin's methods, so
+  `createJson().parse('1')` or `json.diff(a, b)` (without `diffPlugin`) type-checked
+  but failed at runtime with `TypeError: j.parse is not a function`. They now throw a
+  `PluginError` (code `PLUGIN_ERROR`, `context: { pluginName, method }`) such as
+  `diff() is provided by the "diff" plugin, which is not loaded on this instance.
+  Load it first with .use(diffPlugin) (import { diffPlugin } from '@oxog/json/plugins').`
+  The same applies to `json.stream.*`, to `json.call('diff', ...)` (message still starts
+  with `Method "diff" not found`), and to `get(obj, path)` / `has(obj, path)` on an
+  instance without the query plugin, which silently returned `undefined` / `false`.
+  The types are unchanged: narrowing them per loaded plugin is not possible with the
+  imperative `json.use(plugin)` API without breaking existing code.
+
+### Behavior changes you may notice
+
+- On an instance where a bundled plugin is not loaded, its method names (e.g.
+  `j.diff`) are now functions that throw, so `typeof j.diff` is `'function'`. Use
+  `'diff' in j` (unchanged: `false` until the plugin is loaded) to check whether a
+  method is available. Unknown property names are still `undefined`.
+
 ## [1.1.0] - 2026-11-30
 
 ### Security
