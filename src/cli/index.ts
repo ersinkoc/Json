@@ -169,7 +169,8 @@ async function readInput(file?: string): Promise<string> {
     return new Promise((resolve, reject) => {
       let data = "";
       process.stdin.setEncoding("utf-8");
-      process.stdin.on("data", (chunk) => (data += chunk));
+      // setEncoding() above: chunks are strings
+      process.stdin.on("data", (chunk: string) => (data += chunk));
       process.stdin.on("end", () => resolve(data));
       process.stdin.on("error", reject);
     });
@@ -225,6 +226,7 @@ registerCommand({
     "oxog-json format data.json -s -o formatted.json",
     "cat data.json | oxog-json format",
   ],
+   
   handler: async (ctx) => {
     const indent = (ctx.options.indent as number) ?? 2;
     const sortKeys = ctx.options["sort-keys"] as boolean;
@@ -257,6 +259,7 @@ registerCommand({
     "oxog-json minify data.json",
     "oxog-json minify data.json -o minified.json",
   ],
+   
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const data = await readInput(ctx.input);
@@ -289,6 +292,7 @@ registerCommand({
     'oxog-json get data.json "users[0].email"',
     'oxog-json get data.json "$.store.books[*].title"',
   ],
+   
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
@@ -331,6 +335,7 @@ registerCommand({
     'oxog-json query data.json "$.store..price"',
     'oxog-json query data.json "$.books[?(@.price < 10)]"',
   ],
+   
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
@@ -368,6 +373,7 @@ registerCommand({
     "oxog-json diff before.json after.json",
     "oxog-json diff before.json after.json -o patch.json",
   ],
+  // eslint-disable-next-line @typescript-eslint/require-await -- same async signature as the other command handlers
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
@@ -409,6 +415,7 @@ registerCommand({
     "oxog-json patch data.json patch.json",
     "oxog-json patch data.json patch.json -o result.json",
   ],
+  // eslint-disable-next-line @typescript-eslint/require-await -- same async signature as the other command handlers
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
@@ -446,6 +453,7 @@ registerCommand({
     "oxog-json validate data.json --schema schema.json",
     "oxog-json validate data.json -s schema.json",
   ],
+   
   handler: async (ctx) => {
     const schemaFile = ctx.options.schema as string;
     if (!schemaFile) {
@@ -496,6 +504,7 @@ registerCommand({
     "oxog-json repair broken.json -o fixed.json",
     "cat broken.json | oxog-json repair",
   ],
+   
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
@@ -531,6 +540,7 @@ registerCommand({
     "oxog-json infer data.json --name User",
     "oxog-json infer data.json -n User -o types.ts",
   ],
+   
   handler: async (ctx) => {
     const name = (ctx.options.name as string) ?? "GeneratedType";
     const output = ctx.options.output as string | undefined;
@@ -572,6 +582,7 @@ registerCommand({
     "oxog-json flatten data.json --separator _",
     "oxog-json flatten data.json -o flat.json",
   ],
+   
   handler: async (ctx) => {
     const separator = (ctx.options.separator as string) ?? ".";
     const output = ctx.options.output as string | undefined;
@@ -615,6 +626,7 @@ registerCommand({
     "oxog-json unflatten flat.json --separator _",
     "oxog-json unflatten flat.json -o nested.json",
   ],
+   
   handler: async (ctx) => {
     const separator = (ctx.options.separator as string) ?? ".";
     const output = ctx.options.output as string | undefined;
@@ -650,6 +662,7 @@ registerCommand({
     "oxog-json merge base.json override.json",
     "oxog-json merge a.json b.json c.json -o merged.json",
   ],
+  // eslint-disable-next-line @typescript-eslint/require-await -- same async signature as the other command handlers
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
@@ -697,6 +710,7 @@ registerCommand({
     "oxog-json lines data.jsonl -o result.json",
     "oxog-json lines data.jsonl --compact",
   ],
+   
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
@@ -740,6 +754,7 @@ registerCommand({
     "oxog-json json5 data.json5",
     "oxog-json json5 data.json5 -o output.json",
   ],
+   
   handler: async (ctx) => {
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
@@ -1004,4 +1019,5 @@ async function main(): Promise<void> {
   }
 }
 
-main();
+// main() catches command errors itself
+void main();

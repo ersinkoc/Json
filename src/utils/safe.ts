@@ -4,6 +4,7 @@
  * data and can never reach (or replace) `Object.prototype`.
  */
 
+// eslint-disable-next-line @typescript-eslint/unbound-method -- intrinsic captured once and always invoked with .call()
 const hasOwnProperty = Object.prototype.hasOwnProperty;
 
 /** `true` when `key` is an own property of `obj` (never consults the prototype chain). */

@@ -11,13 +11,13 @@ function deepCloneWithVisited<T>(value: T, visited: WeakMap<object, unknown>): T
   }
 
   // Check for circular references
-  if (visited.has(value as object)) {
-    return visited.get(value as object) as T;
+  if (visited.has(value)) {
+    return visited.get(value) as T;
   }
 
   if (isArray(value)) {
     const result: unknown[] = [];
-    visited.set(value as object, result);
+    visited.set(value, result);
     for (let i = 0; i < value.length; i++) {
       result[i] = deepCloneWithVisited(value[i], visited);
     }
@@ -26,7 +26,7 @@ function deepCloneWithVisited<T>(value: T, visited: WeakMap<object, unknown>): T
 
   if (isPlainObject(value)) {
     const result: Record<string, unknown> = {};
-    visited.set(value as object, result);
+    visited.set(value, result);
     for (const key of Object.keys(value)) {
       setOwn(result, key, deepCloneWithVisited(value[key], visited));
     }
@@ -35,13 +35,13 @@ function deepCloneWithVisited<T>(value: T, visited: WeakMap<object, unknown>): T
 
   if (value instanceof Date) {
     const result = new Date(value.getTime());
-    visited.set(value as object, result);
+    visited.set(value, result);
     return result as T;
   }
 
   if (value instanceof RegExp) {
     const result = new RegExp(value.source, value.flags);
-    visited.set(value as object, result);
+    visited.set(value, result);
     return result as T;
   }
 
@@ -71,7 +71,7 @@ export function shallowClone<T>(value: T): T {
     return [...value] as T;
   }
   if (isPlainObject(value)) {
-    return { ...value } as T;
+    return { ...value };
   }
   return value;
 }

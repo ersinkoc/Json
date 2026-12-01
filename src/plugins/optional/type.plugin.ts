@@ -174,7 +174,7 @@ export function createTypePlugin(): JsonPlugin {
        * // => }
        * ```
        */
-      kernel.register('infer', (data: unknown | unknown[], options?: InferOptions): string => {
+      kernel.register('infer', (data: unknown, options?: InferOptions): string => {
         const name = options?.name ?? 'Root';
 
         const typeInfo = inferType(data);

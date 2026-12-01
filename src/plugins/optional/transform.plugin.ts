@@ -240,7 +240,7 @@ export function createTransformPlugin(): JsonPlugin {
       kernel.register('merge', (...args: unknown[]): unknown => {
         const last = args[args.length - 1];
         const hasOptions = isObject(last) && (hasOwn(last, 'deep') || hasOwn(last, 'arrayMerge'));
-        const options: MergeOptions = hasOptions ? (last as MergeOptions) : {};
+        const options: MergeOptions = hasOptions ? (last) : {};
         const objects = hasOptions ? args.slice(0, -1) : args;
 
         let result: unknown = {};

@@ -287,8 +287,8 @@ function matchesFilter(item: unknown, filter: Filter): boolean {
         (typeof value === 'number' && typeof expected === 'number') ||
         (typeof value === 'string' && typeof expected === 'string');
       if (!comparable) return false;
-      const a = value as number | string;
-      const b = expected as number | string;
+      const a = value;
+      const b = expected;
       if (filter.op === '<') return a < b;
       if (filter.op === '<=') return a <= b;
       if (filter.op === '>') return a > b;

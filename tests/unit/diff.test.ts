@@ -293,7 +293,7 @@ describe('diff and patch plugins', () => {
 
     it('should detect missing op field', () => {
       const operations = [{ path: '/a', value: 1 }];
-      const result = json.validatePatch(operations as any);
+      const result = json.validatePatch(operations);
 
       expect(result.valid).toBe(false);
       expect(result.errors).toBeDefined();
@@ -308,21 +308,21 @@ describe('diff and patch plugins', () => {
 
     it('should detect missing path', () => {
       const operations = [{ op: 'add' as const, value: 1 }];
-      const result = json.validatePatch(operations as any);
+      const result = json.validatePatch(operations);
 
       expect(result.valid).toBe(false);
     });
 
     it('should detect missing value for add operation', () => {
       const operations = [{ op: 'add' as const, path: '/a' }];
-      const result = json.validatePatch(operations as any);
+      const result = json.validatePatch(operations);
 
       expect(result.valid).toBe(false);
     });
 
     it('should detect missing from for move operation', () => {
       const operations = [{ op: 'move' as const, path: '/b' }];
-      const result = json.validatePatch(operations as any);
+      const result = json.validatePatch(operations);
 
       expect(result.valid).toBe(false);
       expect(result.errors).toContain('Operation 0: missing "from" field for move operation');
@@ -330,7 +330,7 @@ describe('diff and patch plugins', () => {
 
     it('should detect missing from for copy operation', () => {
       const operations = [{ op: 'copy' as const, path: '/b' }];
-      const result = json.validatePatch(operations as any);
+      const result = json.validatePatch(operations);
 
       expect(result.valid).toBe(false);
       expect(result.errors).toContain('Operation 0: missing "from" field for copy operation');

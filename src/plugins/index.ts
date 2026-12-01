@@ -11,7 +11,7 @@ import { repairPlugin } from './optional/repair.plugin';
 import { json5Plugin } from './optional/json5.plugin';
 import { typePlugin } from './optional/type.plugin';
 import { immutablePlugin } from './optional/immutable.plugin';
-import { JsonKernelImpl } from '../kernel';
+import { type JsonKernelImpl } from '../kernel';
 
 export * from './core';
 export * from './optional';

@@ -5,7 +5,7 @@ export abstract class JsonError extends Error {
   constructor(
     message: string,
     code: string,
-    context?: Record<string, unknown> | undefined
+    context?: Record<string, unknown>  
   ) {
     super(message);
     this.name = 'JsonError';

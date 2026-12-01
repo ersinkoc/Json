@@ -153,6 +153,7 @@ describe('JsonKernelImpl', () => {
         name: 'error-plugin',
         version: '1.0.0',
         install: () => {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- covers plugins that throw a non-Error
           throw 'string error'; // Non-Error object
         },
         onError,

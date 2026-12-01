@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- `package.json` gains `typesVersions`, so TypeScript's legacy `node10` module
+  resolution finds the types of `@oxog/json/plugins`.
+
+### Internal
+
+- Tooling: adopted oxog-standard (ESLint 10 with typescript-eslint
+  recommended-type-checked, TypeScript 5.9 with the shared strict base config, managed CI
+  and Trusted Publishing release workflows, packed-archive checks with publint and Are The
+  Types Wrong). Lint fixes in `src` are type-only, except that promises from plugin
+  `onInit`/`onDestroy` hooks and the CLI's `main()` are now explicitly ignored with `void`
+  (same behaviour as before).
+
 ## [1.1.3] - 2026-12-01
 
 ### Fixed

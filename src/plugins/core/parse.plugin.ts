@@ -363,6 +363,7 @@ function applyReviver(
       for (let i = 0; i < val.length; i++) {
         const revived = walk(val as unknown as Record<string, unknown>, String(i));
         if (revived === undefined) {
+          // eslint-disable-next-line @typescript-eslint/no-array-delete -- JSON.parse reviver semantics: an undefined result leaves a hole
           delete val[i];
         } else {
           val[i] = revived;

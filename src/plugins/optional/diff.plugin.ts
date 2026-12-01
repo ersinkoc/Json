@@ -588,6 +588,7 @@ function reversePatch(
               { op: "move", from: target, path: from },
               ...overwritten.map(
                 (o) =>
+                  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- needed: without it `op` widens to string (TS2322)
                   ({
                     op: "add",
                     path: target,

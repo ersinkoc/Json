@@ -33,7 +33,7 @@ async function* parseStream(
 
   const reader = 'getReader' in readable
     ? readable.getReader()
-    : createNodeReader(readable as NodeJS.ReadableStream);
+    : createNodeReader(readable);
 
   try {
     while (true) {
@@ -116,7 +116,7 @@ async function stringifyToStream(
     }
   } else {
     return new Promise((resolve, reject) => {
-      (writable as NodeJS.WritableStream).write(json, 'utf8', (err) => {
+      (writable).write(json, 'utf8', (err) => {
         if (err) reject(err);
         else resolve();
       });
@@ -134,7 +134,7 @@ async function* parseJsonlStream(
 
   const reader = 'getReader' in readable
     ? readable.getReader()
-    : createNodeReader(readable as NodeJS.ReadableStream);
+    : createNodeReader(readable);
 
   try {
     while (true) {
@@ -181,7 +181,7 @@ async function stringifyJsonlToStream(
     return new Promise((resolve, reject) => {
       const write = (chunk: string) => {
         return new Promise<void>((res, rej) => {
-          (writable as NodeJS.WritableStream).write(chunk, 'utf8', (err) => {
+          (writable).write(chunk, 'utf8', (err) => {
             if (err) rej(err);
             else res();
           });

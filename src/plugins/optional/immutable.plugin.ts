@@ -46,7 +46,7 @@ function immutableSetByPath(
     typeof segment === "number"
       ? segment
       : isNumeric
-        ? parseInt(segment as string, 10)
+        ? parseInt(segment, 10)
         : -1;
 
   // Numeric segments index arrays (or create one when nothing exists yet);

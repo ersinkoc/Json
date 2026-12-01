@@ -142,7 +142,7 @@ export class JsonKernelImpl<TContext = unknown>
   ): void {
     // Presets are arrays of plugins: json.use(preset.full) and
     // json.use(...preset.full) are both accepted.
-    const flat = plugins.flat() as JsonPlugin<TContext>[];
+    const flat: JsonPlugin<TContext>[] = plugins.flat();
     for (const plugin of flat) {
       this.loadPlugin(plugin);
     }
@@ -150,7 +150,7 @@ export class JsonKernelImpl<TContext = unknown>
     if (this.initialized) {
       for (const plugin of flat) {
         if (plugin.onInit) {
-          plugin.onInit(this.context);
+          void plugin.onInit(this.context);
         }
       }
     }
@@ -160,6 +160,7 @@ export class JsonKernelImpl<TContext = unknown>
     if (!plugin || typeof plugin.install !== "function" || typeof plugin.name !== "string") {
       throw new PluginError(
         "Invalid plugin: expected an object with a name and an install() function",
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- describes whatever invalid value was passed
         String((plugin as { name?: unknown } | undefined)?.name ?? "unknown"),
       );
     }
@@ -207,7 +208,7 @@ export class JsonKernelImpl<TContext = unknown>
     const plugin = this.plugins.get(name);
     if (plugin) {
       if (plugin.onDestroy) {
-        plugin.onDestroy();
+        void plugin.onDestroy();
       }
       this.plugins.delete(name);
       this.emit("plugin:unloaded", { name });
@@ -322,7 +323,7 @@ export class JsonKernelImpl<TContext = unknown>
       }
       throw new Error(`Method "${name}" not found`);
     }
-    return method(...args) as T;
+    return (method as (...params: unknown[]) => unknown)(...args) as T;
   }
 }
 
@@ -371,7 +372,7 @@ export function createJson<TContext = unknown>(
         }
       }
 
-      const value = Reflect.get(target, prop, target);
+      const value: unknown = Reflect.get(target, prop, target);
       if (value === undefined && typeof prop === "string" && hasOwn(PLUGIN_METHODS, prop)) {
         let stub = missingCache.get(prop);
         if (stub === undefined) {

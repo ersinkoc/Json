@@ -108,7 +108,7 @@ function resolveRef(ref: string, root: SchemaLike): SchemaLike | undefined {
       return undefined;
     }
   }
-  return isObject(current) || typeof current === 'boolean' ? (current as SchemaLike) : undefined;
+  return isObject(current) || typeof current === 'boolean' ? (current) : undefined;
 }
 
 function isMultipleOf(value: number, divisor: number): boolean {
@@ -167,7 +167,7 @@ function validateAgainstSchema(
         typeMatch = true;
         break;
       }
-      if (expected === 'integer' && actualType === 'number' && Number.isInteger(data as number)) {
+      if (expected === 'integer' && actualType === 'number' && Number.isInteger(data)) {
         typeMatch = true;
         break;
       }
@@ -342,12 +342,12 @@ function validateAgainstSchema(
           if (i < tuple.length) {
             errors.push(...validateAgainstSchema(data[i], tuple[i]!, childPath(path, i), ctx));
           } else if (schema.additionalItems !== undefined) {
-            errors.push(...validateAgainstSchema(data[i], schema.additionalItems as SchemaLike, childPath(path, i), ctx));
+            errors.push(...validateAgainstSchema(data[i], schema.additionalItems, childPath(path, i), ctx));
           }
         }
       } else {
         for (let i = 0; i < data.length; i++) {
-          errors.push(...validateAgainstSchema(data[i], schema.items as SchemaLike, childPath(path, i), ctx));
+          errors.push(...validateAgainstSchema(data[i], schema.items, childPath(path, i), ctx));
         }
       }
     }
@@ -355,7 +355,7 @@ function validateAgainstSchema(
     if (schema.contains !== undefined) {
       let containsMatch = false;
       for (let i = 0; i < data.length; i++) {
-        const itemErrors = validateAgainstSchema(data[i], schema.contains as SchemaLike, childPath(path, i), ctx);
+        const itemErrors = validateAgainstSchema(data[i], schema.contains, childPath(path, i), ctx);
         if (itemErrors.length === 0) {
           containsMatch = true;
           break;
@@ -413,7 +413,7 @@ function validateAgainstSchema(
 
     if (schema.propertyNames !== undefined) {
       for (const key of Object.keys(data)) {
-        const nameErrors = validateAgainstSchema(key, schema.propertyNames as SchemaLike, path, ctx);
+        const nameErrors = validateAgainstSchema(key, schema.propertyNames, path, ctx);
         if (nameErrors.length > 0) {
           errors.push({
             path,
@@ -440,7 +440,7 @@ function validateAgainstSchema(
             }
           }
         } else {
-          errors.push(...validateAgainstSchema(data, dependency as SchemaLike, path, ctx));
+          errors.push(...validateAgainstSchema(data, dependency, path, ctx));
         }
       }
     }
@@ -472,7 +472,7 @@ function validateAgainstSchema(
       for (const key of Object.keys(data)) {
         for (const [pattern, patternSchema] of Object.entries(schema.patternProperties)) {
           if (getRegex(pattern).test(key)) {
-            errors.push(...validateAgainstSchema(data[key], patternSchema as SchemaLike, childPath(path, key), ctx));
+            errors.push(...validateAgainstSchema(data[key], patternSchema, childPath(path, key), ctx));
           }
         }
       }
@@ -483,7 +483,7 @@ function validateAgainstSchema(
     for (let i = 0; i < schema.allOf.length; i++) {
       const subSchema = schema.allOf[i];
       if (subSchema) {
-        errors.push(...validateAgainstSchema(data, subSchema as SchemaLike, path, ctx));
+        errors.push(...validateAgainstSchema(data, subSchema, path, ctx));
       }
     }
   }
@@ -493,7 +493,7 @@ function validateAgainstSchema(
     let anyValid = false;
 
     for (const subSchema of schema.anyOf) {
-      const subErrors = validateAgainstSchema(data, subSchema as SchemaLike, path, ctx);
+      const subErrors = validateAgainstSchema(data, subSchema, path, ctx);
       anyOfErrors.push(subErrors);
       if (subErrors.length === 0) {
         anyValid = true;
@@ -514,7 +514,7 @@ function validateAgainstSchema(
     let matchCount = 0;
 
     for (const subSchema of schema.oneOf) {
-      const subErrors = validateAgainstSchema(data, subSchema as SchemaLike, path, ctx);
+      const subErrors = validateAgainstSchema(data, subSchema, path, ctx);
       if (subErrors.length === 0) {
         matchCount++;
       }
@@ -531,7 +531,7 @@ function validateAgainstSchema(
   }
 
   if (schema.not !== undefined) {
-    const notErrors = validateAgainstSchema(data, schema.not as SchemaLike, path, ctx);
+    const notErrors = validateAgainstSchema(data, schema.not, path, ctx);
     if (notErrors.length === 0) {
       errors.push({
         path,
@@ -543,16 +543,16 @@ function validateAgainstSchema(
 
   if (schema.if !== undefined) {
     // Evaluate the 'if' schema
-    const ifErrors = validateAgainstSchema(data, schema.if as SchemaLike, path, ctx);
+    const ifErrors = validateAgainstSchema(data, schema.if, path, ctx);
     const ifValid = ifErrors.length === 0;
 
     // If 'if' is valid and 'then' exists, validate against 'then'
     if (ifValid && schema.then !== undefined) {
-      errors.push(...validateAgainstSchema(data, schema.then as SchemaLike, path, ctx));
+      errors.push(...validateAgainstSchema(data, schema.then, path, ctx));
     }
     // If 'if' is NOT valid and 'else' exists, validate against 'else'
     else if (!ifValid && schema.else !== undefined) {
-      errors.push(...validateAgainstSchema(data, schema.else as SchemaLike, path, ctx));
+      errors.push(...validateAgainstSchema(data, schema.else, path, ctx));
     }
   }
 
