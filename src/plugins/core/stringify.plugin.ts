@@ -4,7 +4,7 @@ import { isArray } from '../../utils';
 
 // Characters that need escaping: quote, backslash, C0 controls and surrogates
 // (lone surrogates are escaped like ES2019 well-formed JSON.stringify).
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const NEEDS_ESCAPE = /["\\\u0000-\u001f\ud800-\udfff]/;
 
 type Replacer = (this: unknown, key: string, value: unknown) => unknown;
