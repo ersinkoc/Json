@@ -1,5 +1,6 @@
 import type { JsonKernel, JsonPlugin, StreamApi, StreamParseOptions } from '../../types';
 import { JsonParseError } from '../../errors';
+import { stringifyJson } from '../core/stringify.plugin';
 
 function parseChunk(text: string, options: StreamParseOptions, where: string): { ok: boolean; value?: unknown } {
   try {
@@ -105,7 +106,8 @@ async function stringifyToStream(
   writable: WritableStream<Uint8Array> | NodeJS.WritableStream
 ): Promise<void> {
   const encoder = new TextEncoder();
-  const json = JSON.stringify(data, null, 2);
+  // Same semantics as json.stringify (CircularReferenceError, BigInt, top-level undefined → null)
+  const json = stringifyJson(data, { indent: 2 });
 
   if ('getWriter' in writable) {
     const writer = writable.getWriter();
@@ -172,7 +174,7 @@ async function stringifyJsonlToStream(
     const writer = writable.getWriter();
     try {
       for (const item of data) {
-        await writer.write(encoder.encode(JSON.stringify(item) + '\n'));
+        await writer.write(encoder.encode(stringifyJson(item) + '\n'));
       }
     } finally {
       await writer.close();
@@ -190,7 +192,7 @@ async function stringifyJsonlToStream(
 
       (async () => {
         for (const item of data) {
-          await write(JSON.stringify(item) + '\n');
+          await write(stringifyJson(item) + '\n');
         }
         resolve();
       })().catch(reject);

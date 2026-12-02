@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`query(obj, '$..x')` never finished on circular input** (it ran until "Invalid array
+  length"). A reference back to an object or array on the current path is no longer
+  followed; shared, non-circular references are still visited each time.
+- **`minLength` / `maxLength` counted UTF-16 code units**, so `'😀'` failed
+  `maxLength: 1`. They now count Unicode code points, as JSON Schema defines string length.
+- **`multipleOf` accepted large numbers that are not multiples** (`1e20` passed
+  `multipleOf: 3`) because it compared the quotient with a fixed tolerance. Integer
+  divisors are now checked exactly, and decimal divisors such as `0.01` are checked
+  on numbers scaled to integers, so `0.07` and `19.99` still pass `multipleOf: 0.01`.
+- **`unflatten(flatten(x))` lost arrays and empty containers.** `flatten` writes arrays as
+  `items[0]`, which `unflatten` did not read (it created a key `"items[0]"`), and empty
+  objects and arrays disappeared. `unflatten` now reads `[n]` as array indices, and
+  `flatten` keeps empty objects and arrays as values. Dotted keys unflatten to objects as
+  before (`a.0` still gives `{ a: { "0": … } }`).
+- **`stream.stringify` / `stream.stringifyLines` used the native `JSON.stringify`**, unlike
+  `json.stringify`: circular input threw a `TypeError` instead of `CircularReferenceError`,
+  BigInt threw, and `undefined` wrote nothing (`stringify`) or the text `undefined`
+  (`stringifyLines`). They now use `json.stringify`'s semantics (`undefined` → `null`).
+
 ## [1.2.1] - 2026-12-02
 
 ### Fixed

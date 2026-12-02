@@ -346,18 +346,32 @@ function applySelector(node: unknown, selector: Selector, out: unknown[]): void 
 }
 
 /** Node itself followed by all its descendants in document order (iterative, no recursion limit). */
+const EXIT = Symbol('exit');
+
 function descendantsOrSelf(node: unknown): unknown[] {
   const result: unknown[] = [];
+  // Containers on the current path: a reference back to one of them is a cycle and is
+  // not followed (shared, non-circular references are still visited every time).
+  const ancestors = new Set<object>();
   const stack: unknown[] = [node];
   while (stack.length > 0) {
     const current = stack.pop();
-    result.push(current);
-    const children: unknown[] = isArray(current)
+    if (current === EXIT) {
+      ancestors.delete(stack.pop() as object);
+      continue;
+    }
+    const children: unknown[] | undefined = isArray(current)
       ? current
       : isObject(current)
         ? Object.keys(current).map((k) => current[k])
-        : [];
-    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+        : undefined;
+    if (children) {
+      if (ancestors.has(current as object)) continue;
+      ancestors.add(current as object);
+      stack.push(current, EXIT);
+    }
+    result.push(current);
+    if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
   }
   return result;
 }

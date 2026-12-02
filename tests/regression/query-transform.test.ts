@@ -53,6 +53,23 @@ describe('get/set/has/remove/paths', () => {
 });
 
 describe('JSONPath', () => {
+  it('$.. on circular input returns a finite result (cycles are not followed)', () => {
+    const o: Record<string, unknown> = { x: 1, child: { x: 2 } };
+    let reads = 0;
+    // A getter that fails fast instead of letting a regression exhaust memory
+    Object.defineProperty(o, 'self', {
+      enumerable: true,
+      get: () => {
+        if (++reads > 1000) throw new Error('cycle followed');
+        return o;
+      },
+    });
+    (o.child as Record<string, unknown>).parent = o;
+    expect(json.query(o, '$..x')).toEqual([1, 2]);
+    const shared = { x: 9 };
+    expect(json.query({ a: shared, b: shared }, '$..x')).toEqual([9, 9]);
+  });
+
   const data = {
     store: {
       books: [
@@ -125,6 +142,15 @@ describe('JSONPath', () => {
 });
 
 describe('transform', () => {
+  it('unflatten(flatten(x)) restores arrays and empty objects/arrays', () => {
+    const value = { list: [1, { n: 2 }], empty: {}, none: [], deep: { m: [[3], []] } };
+    expect(json.flatten(value)).toMatchObject({ 'list[0]': 1, 'list[1].n': 2, empty: {}, none: [], 'deep.m[0][0]': 3 });
+    expect(json.unflatten(json.flatten(value))).toEqual(value);
+    expect(json.unflatten(json.flatten([1, [2]]))).toEqual([1, [2]]);
+    // dotted keys still unflatten to objects, numeric names included
+    expect(json.unflatten({ 'a.0': 1 })).toEqual({ a: { '0': 1 } });
+  });
+
   it('arrayMerge works for nested arrays (it used to be ignored)', () => {
     expect(json.merge({ items: [1] }, { items: [2] }, { arrayMerge: 'concat' })).toEqual({ items: [1, 2] });
     expect(json.merge({ a: [{ x: 1 }, 2] }, { a: [{ y: 1 }] }, { arrayMerge: 'merge' })).toEqual({ a: [{ x: 1, y: 1 }, 2] });

@@ -60,6 +60,11 @@ function flattenObject(
   const result: Record<string, unknown> = {};
 
   function flatten(current: unknown, prefix: string = ''): void {
+    // Empty containers are kept as values so that unflatten() can restore them.
+    if (prefix && ((isObject(current) && Object.keys(current).length === 0) || (isArray(current) && current.length === 0))) {
+      setOwn(result, prefix, isArray(current) ? [] : {});
+      return;
+    }
     if (isObject(current)) {
       for (const key of Object.keys(current)) {
         const newKey = prefix ? `${prefix}${separator}${key}` : key;
@@ -83,28 +88,49 @@ function flattenObject(
   return result;
 }
 
+const INDEX_SUFFIX = /^(.*?)((?:\[\d+\])+)$/;
+
+/** Key segments: separator-split names, with trailing "[n]" parts (as flatten writes arrays) as indices. */
+function keySegments(key: string, separator: string): Array<string | number> {
+  const segments: Array<string | number> = [];
+  for (const part of key.split(separator)) {
+    const match = INDEX_SUFFIX.exec(part);
+    const name = match ? match[1]! : part;
+    if (name !== '') segments.push(name);
+    if (match) {
+      for (const index of match[2]!.slice(1, -1).split('][')) segments.push(Number(index));
+    }
+  }
+  return segments;
+}
+
 function unflattenObject(
   obj: Record<string, unknown>,
   separator: string = '.'
 ): unknown {
-  const result: Record<string, unknown> = {};
+  const entries = Object.keys(obj)
+    .map((key) => ({ key, segments: keySegments(key, separator) }))
+    .filter((entry) => entry.segments.length > 0);
+  // A flattened array ("[0]", "[1]", ...) unflattens to an array.
+  const result: Record<string, unknown> | unknown[] =
+    entries.length > 0 && entries.every((e) => typeof e.segments[0] === 'number') ? [] : {};
 
-  for (const key of Object.keys(obj)) {
-    const parts = key.split(separator).filter((part) => part !== '');
-    if (parts.length === 0) continue;
-    let current: Record<string, unknown> = result;
+  for (const { key, segments } of entries) {
+    let current: Record<string, unknown> = result as Record<string, unknown>;
 
-    for (let i = 0; i < parts.length - 1; i++) {
-      const part = parts[i]!;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const part = String(segments[i]);
+      const wantArray = typeof segments[i + 1] === 'number';
       // Only own properties are followed, so "__proto__" / "constructor.prototype"
       // segments create plain nested objects instead of reaching Object.prototype.
-      if (!hasOwn(current, part) || !isObject(current[part])) {
-        setOwn(current, part, {});
+      const existing = hasOwn(current, part) ? current[part] : undefined;
+      if (!isObject(existing) && !isArray(existing)) {
+        setOwn(current, part, wantArray ? [] : {});
       }
       current = current[part] as Record<string, unknown>;
     }
 
-    setOwn(current, parts[parts.length - 1]!, obj[key]);
+    setOwn(current, String(segments[segments.length - 1]), obj[key]);
   }
 
   return result;

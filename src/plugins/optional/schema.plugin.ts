@@ -131,11 +131,48 @@ function resolveRef(ref: string, root: SchemaLike): SchemaLike | undefined {
   return isObject(current) || typeof current === 'boolean' ? (current) : undefined;
 }
 
+/** Number of decimal places of a finite number as written by String() ("1.5e-7" → 8). */
+function decimalPlaces(n: number): number {
+  const match = /^-?\d*(?:\.(\d+))?(?:e([+-]\d+))?$/i.exec(String(n));
+  if (!match) return Number.POSITIVE_INFINITY;
+  return Math.max(0, (match[1]?.length ?? 0) - Number(match[2] ?? 0));
+}
+
 function isMultipleOf(value: number, divisor: number): boolean {
-  if (divisor <= 0) return false;
+  if (!(divisor > 0) || !Number.isFinite(divisor) || !Number.isFinite(value)) return false;
+  if (Number.isInteger(divisor)) {
+    // `%` is exact on doubles, also beyond 2^53; a non-integer is no integer multiple.
+    return Number.isInteger(value) && value % divisor === 0;
+  }
+  // Decimal divisor (0.01): scale both to integers. value * 10^d must itself be an
+  // integer (up to rounding error) or value has more decimals than the divisor allows.
+  const places = decimalPlaces(divisor);
+  if (places <= 20) {
+    const scale = 10 ** places;
+    const scaled = value * scale;
+    const rounded = Math.round(scaled);
+    if (Math.abs(scaled - rounded) > 4 * Number.EPSILON * Math.max(1, Math.abs(scaled))) return false;
+    return rounded % Math.round(divisor * scale) === 0;
+  }
   const quotient = value / divisor;
   if (!Number.isFinite(quotient)) return false;
-  return Math.abs(quotient - Math.round(quotient)) < 1e-9;
+  return Math.abs(quotient - Math.round(quotient)) <= 4 * Number.EPSILON * Math.max(1, Math.abs(quotient));
+}
+
+/** String length in Unicode code points, as JSON Schema defines it (a surrogate pair counts once). */
+function codePointLength(value: string): number {
+  let length = value.length;
+  for (let i = 0; i < value.length - 1; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        length--;
+        i++;
+      }
+    }
+  }
+  return length;
 }
 
 function validateAgainstSchema(
@@ -223,7 +260,8 @@ function validateAgainstSchema(
   }
 
   if (isString(data)) {
-    if (schema.minLength !== undefined && data.length < schema.minLength) {
+    const length = schema.minLength !== undefined || schema.maxLength !== undefined ? codePointLength(data) : 0;
+    if (schema.minLength !== undefined && length < schema.minLength) {
       errors.push({
         path,
         message: `String must have at least ${schema.minLength} characters`,
@@ -232,7 +270,7 @@ function validateAgainstSchema(
       });
     }
 
-    if (schema.maxLength !== undefined && data.length > schema.maxLength) {
+    if (schema.maxLength !== undefined && length > schema.maxLength) {
       errors.push({
         path,
         message: `String must have at most ${schema.maxLength} characters`,

@@ -8,7 +8,7 @@ import { repairPlugin } from '../../src/plugins/optional/repair.plugin';
 import { json5Plugin } from '../../src/plugins/optional/json5.plugin';
 import { typePlugin } from '../../src/plugins/optional/type.plugin';
 import { streamPlugin } from '../../src/plugins/optional/stream.plugin';
-import { JsonParseError, MaxDepthError, PluginError } from '../../src/errors';
+import { CircularReferenceError, JsonParseError, MaxDepthError, PluginError } from '../../src/errors';
 import { VERSION } from '../../src/version';
 import type { JsonPlugin } from '../../src/types';
 
@@ -16,6 +16,17 @@ const json = createJson();
 json.use(corePlugins, schemaPlugin, repairPlugin, json5Plugin, typePlugin, streamPlugin);
 
 describe('schema', () => {
+  it('minLength/maxLength count code points; multipleOf is exact for integers and decimal divisors', () => {
+    expect(json.validate('😀', { maxLength: 1 }).valid).toBe(true);
+    expect(json.validate('😀', { minLength: 2 }).valid).toBe(false);
+    expect(json.validate(1e20, { multipleOf: 3 }).valid).toBe(false);
+    expect(json.validate(2 ** 60 + 2 ** 10, { multipleOf: 3 }).valid).toBe(false);
+    expect(json.validate(1e20, { multipleOf: 4 }).valid).toBe(true);
+    expect(json.validate(0.07, { multipleOf: 0.01 }).valid).toBe(true);
+    expect(json.validate(19.99, { multipleOf: 0.01 }).valid).toBe(true);
+    expect(json.validate(0.125, { multipleOf: 0.25 }).valid).toBe(false);
+  });
+
   it('values that are not JSON (undefined, functions, NaN, ...) never match a JSON Schema type', () => {
     const body = { type: 'object', required: ['id'] };
     for (const value of [undefined, () => 1, NaN, Symbol('s'), 10n]) {
@@ -232,6 +243,20 @@ describe('kernel', () => {
 });
 
 describe('stream', () => {
+  it('stringify / stringifyLines use json.stringify semantics', async () => {
+    const write = async (fn: (w: WritableStream<Uint8Array>) => Promise<void>) => {
+      let out = '';
+      await fn(new WritableStream<Uint8Array>({ write: (c) => void (out += new TextDecoder().decode(c)) }));
+      return out;
+    };
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    await expect(write((w) => json.stream.stringify(circular, w))).rejects.toBeInstanceOf(CircularReferenceError);
+    expect(await write((w) => json.stream.stringify(undefined, w))).toBe('null');
+    expect(await write((w) => json.stream.stringify({ n: 10n }, w))).toBe('{\n  "n": 10\n}');
+    expect(await write((w) => json.stream.stringifyLines([1, undefined], w))).toBe('1\nnull\n');
+  });
+
   async function collect(iter: AsyncIterable<unknown>): Promise<unknown[]> {
     const out: unknown[] = [];
     for await (const v of iter) out.push(v);

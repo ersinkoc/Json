@@ -213,6 +213,11 @@ class Stringifier {
   }
 }
 
+/** The `stringify` method's semantics, for other plugins (e.g. stream). */
+export function stringifyJson(value: unknown, options?: StringifyOptions): string {
+  return new Stringifier(options ?? {}).stringify(value);
+}
+
 export function createStringifyPlugin(): JsonPlugin {
   return {
     name: 'stringify',
