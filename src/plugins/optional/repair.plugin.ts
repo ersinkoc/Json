@@ -194,17 +194,21 @@ function fixUnquotedKeys(text: string): string {
       continue;
     }
 
-    if (char && /[a-zA-Z_$]/.test(char) && (i === 0 || lastSignificant === '{' || lastSignificant === ',')) {
+    if (
+      char &&
+      /[a-zA-Z_$]/.test(char) &&
+      (i === 0 || lastSignificant === '{' || lastSignificant === ',')
+    ) {
       let identifier = '';
       while (i < text.length && text[i] && /[a-zA-Z0-9_$]/.test(text[i]!)) {
         identifier += text[i];
         i++;
       }
-      
+
       while (i < text.length && text[i] && /\s/.test(text[i]!)) {
         i++;
       }
-      
+
       if (text[i] === ':') {
         result += '"' + identifier + '"';
         lastSignificant = '"';
@@ -265,19 +269,19 @@ function fixUnquotedValues(text: string): string {
     if (char === ':') {
       result += char;
       i++;
-      
+
       while (i < text.length && /\s/.test(text[i]!)) {
         result += text[i];
         i++;
       }
-      
+
       if (i < text.length && /[a-zA-Z]/.test(text[i]!) && text[i] !== '"' && text[i] !== "'") {
         let identifier = '';
         while (i < text.length && /[a-zA-Z0-9_]/.test(text[i]!)) {
           identifier += text[i];
           i++;
         }
-        
+
         if (identifier === 'true' || identifier === 'false' || identifier === 'null') {
           result += identifier;
         } else {
@@ -308,26 +312,30 @@ export function createRepairPlugin(): JsonPlugin {
        * @example
        * json.repair("{'name': 'John'}") returns '{"name":"John"}'
        */
-      kernel.register('repair', (text: string): string => {
-        let result = text;
+      kernel.register(
+        'repair',
+        (text: string): string => {
+          let result = text;
 
-        // Pass 1: Remove comments
-        result = removeComments(result);
+          // Pass 1: Remove comments
+          result = removeComments(result);
 
-        // Pass 2: Fix single quotes
-        result = fixSingleQuotes(result);
+          // Pass 2: Fix single quotes
+          result = fixSingleQuotes(result);
 
-        // Pass 3: Fix trailing commas
-        result = fixTrailingCommas(result);
+          // Pass 3: Fix trailing commas
+          result = fixTrailingCommas(result);
 
-        // Pass 4: Fix unquoted keys
-        result = fixUnquotedKeys(result);
+          // Pass 4: Fix unquoted keys
+          result = fixUnquotedKeys(result);
 
-        // Pass 5: Fix unquoted values
-        result = fixUnquotedValues(result);
+          // Pass 5: Fix unquoted values
+          result = fixUnquotedValues(result);
 
-        return result;
-      }, 'repair');
+          return result;
+        },
+        'repair'
+      );
     },
   };
 }

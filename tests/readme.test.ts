@@ -54,7 +54,14 @@ describe('README examples', () => {
     const k = createJson();
     k.use(pathPlugin, transformPlugin);
     expect(k.has('query')).toBe(true);
-    for (const p of [preset.full, preset.minimal, preset.validation, preset.manipulation, preset.formats, preset.streaming]) {
+    for (const p of [
+      preset.full,
+      preset.minimal,
+      preset.validation,
+      preset.manipulation,
+      preset.formats,
+      preset.streaming,
+    ]) {
       const a = createJson();
       a.use(...p);
       const b = createJson();
@@ -77,7 +84,9 @@ describe('README examples', () => {
       },
     };
     expect(j.query(data, '$.store.books[*].title')).toEqual(['Book A', 'Book B']);
-    expect(j.query(data, '$.store.books[?(@.price < 15)]')).toEqual([{ title: 'Book A', price: 10 }]);
+    expect(j.query(data, '$.store.books[?(@.price < 15)]')).toEqual([
+      { title: 'Book A', price: 10 },
+    ]);
   });
 
   it('Transform', () => {
@@ -100,7 +109,10 @@ describe('README examples', () => {
         email: { type: 'string', format: 'email' },
       },
     };
-    expect(j.validate({ name: 'Alice', email: 'a@b.com' }, schema)).toEqual({ valid: true, errors: [] });
+    expect(j.validate({ name: 'Alice', email: 'a@b.com' }, schema)).toEqual({
+      valid: true,
+      errors: [],
+    });
     const invalid = j.validate({ name: 'Alice', email: 'nope' }, schema);
     expect(invalid.valid).toBe(false);
     expect(invalid.errors.length).toBeGreaterThan(0);
@@ -148,18 +160,29 @@ describe('README examples', () => {
     const j = createJson();
     j.use(typePlugin);
     expect(j.infer({ name: 'Alice', age: 30 }, { name: 'Person' })).toBe(
-      'interface Person {\n  name: string;\n  age: number;\n}',
+      'interface Person {\n  name: string;\n  age: number;\n}'
     );
   });
 
   it('Options tables', () => {
-    expect(() => json.parse('[[1]]', { maxDepth: 1 })).toThrow(expect.objectContaining({ code: 'MAX_DEPTH_ERROR' }));
-    expect(() => json.parse('[1]', { maxLength: 2 })).toThrow(expect.objectContaining({ code: 'MAX_LENGTH_ERROR' }));
-    expect(json.parse('{"d":"x"}', { reviver: (k: string, v: unknown) => (k === 'd' ? 1 : v) })).toEqual({ d: 1 });
+    expect(() => json.parse('[[1]]', { maxDepth: 1 })).toThrow(
+      expect.objectContaining({ code: 'MAX_DEPTH_ERROR' })
+    );
+    expect(() => json.parse('[1]', { maxLength: 2 })).toThrow(
+      expect.objectContaining({ code: 'MAX_LENGTH_ERROR' })
+    );
+    expect(
+      json.parse('{"d":"x"}', { reviver: (k: string, v: unknown) => (k === 'd' ? 1 : v) })
+    ).toEqual({ d: 1 });
     const circular: Record<string, unknown> = {};
     circular.self = circular;
     expect(json.stringify(circular, { circular: '[Circular]' })).toBe('{"self":"[Circular]"}');
     expect(json.stringify({ b: 1, a: 2 }, { sortKeys: true })).toBe('{"a":2,"b":1}');
-    expect(json.stringify({ a: 1, p: 's' }, { replacer: (k: string, v: unknown) => (k === 'p' ? undefined : v) })).toBe('{"a":1}');
+    expect(
+      json.stringify(
+        { a: 1, p: 's' },
+        { replacer: (k: string, v: unknown) => (k === 'p' ? undefined : v) }
+      )
+    ).toBe('{"a":1}');
   });
 });

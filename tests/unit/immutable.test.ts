@@ -32,7 +32,10 @@ describe('immutable plugin', () => {
     });
 
     it('should deeply freeze nested arrays', () => {
-      const arr = [[1, 2], [3, 4]];
+      const arr = [
+        [1, 2],
+        [3, 4],
+      ];
       const frozen = json.freeze(arr);
 
       expect(Object.isFrozen(frozen)).toBe(true);

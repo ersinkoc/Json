@@ -1,5 +1,5 @@
-import type { JsonPlugin, JsonKernel, JsonConfig, JsonInstance } from "./types";
-import { PluginError } from "./errors";
+import type { JsonPlugin, JsonKernel, JsonConfig, JsonInstance } from './types';
+import { PluginError } from './errors';
 
 /**
  * Methods typed on `JsonInstance` (see `JsonMethods`) mapped to the bundled
@@ -7,56 +7,60 @@ import { PluginError } from "./errors";
  * "json.diff is not a function" into an error that says which plugin to load.
  */
 const PLUGIN_METHODS: Readonly<Record<string, readonly [plugin: string, exportName: string]>> = {
-  parse: ["parse", "parsePlugin"],
-  safeParse: ["parse", "parsePlugin"],
-  stringify: ["stringify", "stringifyPlugin"],
-  set: ["query", "queryPlugin"],
-  remove: ["query", "queryPlugin"],
-  paths: ["query", "queryPlugin"],
-  query: ["path", "pathPlugin"],
-  merge: ["transform", "transformPlugin"],
-  flatten: ["transform", "transformPlugin"],
-  unflatten: ["transform", "transformPlugin"],
-  pick: ["transform", "transformPlugin"],
-  omit: ["transform", "transformPlugin"],
-  sortKeys: ["transform", "transformPlugin"],
-  mapValues: ["transform", "transformPlugin"],
-  filterValues: ["transform", "transformPlugin"],
-  diff: ["diff", "diffPlugin"],
-  patch: ["patch", "patchPlugin"],
-  validatePatch: ["patch", "patchPlugin"],
-  reversePatch: ["patch", "patchPlugin"],
-  validate: ["schema", "schemaPlugin"],
-  compile: ["schema", "schemaPlugin"],
-  is: ["schema", "schemaPlugin"],
-  repair: ["repair", "repairPlugin"],
-  parse5: ["json5", "json5Plugin"],
-  stringify5: ["json5", "json5Plugin"],
-  infer: ["type", "typePlugin"],
-  stream: ["stream", "streamPlugin"],
-  freeze: ["immutable", "immutablePlugin"],
-  immutableSet: ["immutable", "immutablePlugin"],
-  immutableRemove: ["immutable", "immutablePlugin"],
-  clone: ["immutable", "immutablePlugin"],
-  isFrozen: ["immutable", "immutablePlugin"],
+  parse: ['parse', 'parsePlugin'],
+  safeParse: ['parse', 'parsePlugin'],
+  stringify: ['stringify', 'stringifyPlugin'],
+  set: ['query', 'queryPlugin'],
+  remove: ['query', 'queryPlugin'],
+  paths: ['query', 'queryPlugin'],
+  query: ['path', 'pathPlugin'],
+  merge: ['transform', 'transformPlugin'],
+  flatten: ['transform', 'transformPlugin'],
+  unflatten: ['transform', 'transformPlugin'],
+  pick: ['transform', 'transformPlugin'],
+  omit: ['transform', 'transformPlugin'],
+  sortKeys: ['transform', 'transformPlugin'],
+  mapValues: ['transform', 'transformPlugin'],
+  filterValues: ['transform', 'transformPlugin'],
+  diff: ['diff', 'diffPlugin'],
+  patch: ['patch', 'patchPlugin'],
+  validatePatch: ['patch', 'patchPlugin'],
+  reversePatch: ['patch', 'patchPlugin'],
+  validate: ['schema', 'schemaPlugin'],
+  compile: ['schema', 'schemaPlugin'],
+  is: ['schema', 'schemaPlugin'],
+  repair: ['repair', 'repairPlugin'],
+  parse5: ['json5', 'json5Plugin'],
+  stringify5: ['json5', 'json5Plugin'],
+  infer: ['type', 'typePlugin'],
+  stream: ['stream', 'streamPlugin'],
+  freeze: ['immutable', 'immutablePlugin'],
+  immutableSet: ['immutable', 'immutablePlugin'],
+  immutableRemove: ['immutable', 'immutablePlugin'],
+  clone: ['immutable', 'immutablePlugin'],
+  isFrozen: ['immutable', 'immutablePlugin'],
 };
 
 /** The error thrown when a bundled plugin's method is used before the plugin is loaded. */
-function missingPluginError(method: string, [plugin, exportName]: readonly [string, string]): PluginError {
-  const core = plugin === "parse" || plugin === "stringify" || plugin === "query";
+function missingPluginError(
+  method: string,
+  [plugin, exportName]: readonly [string, string]
+): PluginError {
+  const core = plugin === 'parse' || plugin === 'stringify' || plugin === 'query';
   // patchPlugin declares a dependency on diffPlugin, which must be loaded first.
-  const plugins = plugin === "patch" ? `diffPlugin, ${exportName}` : exportName;
+  const plugins = plugin === 'patch' ? `diffPlugin, ${exportName}` : exportName;
   const load = core ? `.use(${plugins}) or .use(corePlugins)` : `.use(${plugins})`;
   const imports = core ? `${plugins}, corePlugins` : plugins;
   return new PluginError(
     `${method}() is provided by the "${plugin}" plugin, which is not loaded on this instance. ` +
       `Load it first with ${load} (import { ${imports} } from '@oxog/json/plugins').`,
     plugin,
-    { method },
+    { method }
   );
 }
 
-const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
+const hasOwn = (obj: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(obj, key);
 
 /**
  * Placeholder returned for a known plugin method that is not registered: calling
@@ -68,12 +72,12 @@ function missingPluginMethod(method: string): unknown {
   const failing = (name: string) => (): never => {
     throw missingPluginError(name, owner);
   };
-  if (method === "stream") {
+  if (method === 'stream') {
     return Object.freeze({
-      parse: failing("stream.parse"),
-      stringify: failing("stream.stringify"),
-      parseLines: failing("stream.parseLines"),
-      stringifyLines: failing("stream.stringifyLines"),
+      parse: failing('stream.parse'),
+      stringify: failing('stream.stringify'),
+      parseLines: failing('stream.parseLines'),
+      stringifyLines: failing('stream.stringifyLines'),
     });
   }
   return failing(method);
@@ -137,9 +141,7 @@ export class JsonKernelImpl<TContext = unknown>
    * json.use(parsePlugin, stringifyPlugin, queryPlugin);
    * ```
    */
-  use(
-    ...plugins: Array<JsonPlugin<TContext> | readonly JsonPlugin<TContext>[]>
-  ): void {
+  use(...plugins: Array<JsonPlugin<TContext> | readonly JsonPlugin<TContext>[]>): void {
     // Presets are arrays of plugins: json.use(preset.full) and
     // json.use(...preset.full) are both accepted.
     const flat: JsonPlugin<TContext>[] = plugins.flat();
@@ -157,11 +159,11 @@ export class JsonKernelImpl<TContext = unknown>
   }
 
   private loadPlugin(plugin: JsonPlugin<TContext>): void {
-    if (!plugin || typeof plugin.install !== "function" || typeof plugin.name !== "string") {
+    if (!plugin || typeof plugin.install !== 'function' || typeof plugin.name !== 'string') {
       throw new PluginError(
-        "Invalid plugin: expected an object with a name and an install() function",
+        'Invalid plugin: expected an object with a name and an install() function',
         // eslint-disable-next-line @typescript-eslint/no-base-to-string -- describes whatever invalid value was passed
-        String((plugin as { name?: unknown } | undefined)?.name ?? "unknown"),
+        String((plugin as { name?: unknown } | undefined)?.name ?? 'unknown')
       );
     }
     if (this.plugins.has(plugin.name)) {
@@ -171,10 +173,7 @@ export class JsonKernelImpl<TContext = unknown>
     if (plugin.dependencies) {
       for (const dep of plugin.dependencies) {
         if (!this.plugins.has(dep)) {
-          throw new PluginError(
-            `Plugin "${plugin.name}" requires plugin "${dep}"`,
-            plugin.name,
-          );
+          throw new PluginError(`Plugin "${plugin.name}" requires plugin "${dep}"`, plugin.name);
         }
       }
     }
@@ -182,7 +181,7 @@ export class JsonKernelImpl<TContext = unknown>
     try {
       plugin.install(this);
       this.plugins.set(plugin.name, plugin);
-      this.emit("plugin:loaded", {
+      this.emit('plugin:loaded', {
         name: plugin.name,
         version: plugin.version,
       });
@@ -194,7 +193,7 @@ export class JsonKernelImpl<TContext = unknown>
       throw new PluginError(
         `Failed to load plugin "${plugin.name}": ${error.message}`,
         plugin.name,
-        { originalError: error },
+        { originalError: error }
       );
     }
   }
@@ -211,7 +210,7 @@ export class JsonKernelImpl<TContext = unknown>
         void plugin.onDestroy();
       }
       this.plugins.delete(name);
-      this.emit("plugin:unloaded", { name });
+      this.emit('plugin:unloaded', { name });
 
       // Clear all methods before reinstalling remaining plugins
       // This ensures clean state and proper re-registration
@@ -230,8 +229,8 @@ export class JsonKernelImpl<TContext = unknown>
                 e instanceof Error ? e.message : String(e)
               }`,
               p.name,
-              { originalError: e },
-            ),
+              { originalError: e }
+            )
           );
         }
       }
@@ -248,7 +247,7 @@ export class JsonKernelImpl<TContext = unknown>
     }
 
     this.initialized = true;
-    this.emit("kernel:initialized");
+    this.emit('kernel:initialized');
   }
 
   /** @example
@@ -270,17 +269,17 @@ export class JsonKernelImpl<TContext = unknown>
   }
 
   has(name: string): boolean {
-    if (typeof name !== "string") {
+    if (typeof name !== 'string') {
       // `has(obj, path)` is the query plugin's method; without it this would silently return false.
-      throw missingPluginError("has", ["query", "queryPlugin"]);
+      throw missingPluginError('has', ['query', 'queryPlugin']);
     }
     return this.methods.has(name);
   }
 
   get<T extends Function>(name: string): T | undefined {
-    if (typeof name !== "string") {
+    if (typeof name !== 'string') {
       // `get(obj, path, fallback?)` is the query plugin's method; without it this would silently return undefined.
-      throw missingPluginError("get", ["query", "queryPlugin"]);
+      throw missingPluginError('get', ['query', 'queryPlugin']);
     }
     return this.methods.get(name) as T | undefined;
   }
@@ -309,14 +308,14 @@ export class JsonKernelImpl<TContext = unknown>
     if (this.config.onError) {
       this.config.onError(error);
     } else {
-      this.emit("error", error);
+      this.emit('error', error);
     }
   }
 
   call<T>(name: string, ...args: unknown[]): T {
     const method = this.methods.get(name);
     if (!method) {
-      if (typeof name === "string" && hasOwn(PLUGIN_METHODS, name)) {
+      if (typeof name === 'string' && hasOwn(PLUGIN_METHODS, name)) {
         const error = missingPluginError(name, PLUGIN_METHODS[name]!);
         error.message = `Method "${name}" not found: ${error.message}`;
         throw error;
@@ -351,7 +350,7 @@ export class JsonKernelImpl<TContext = unknown>
  */
 export function createJson<TContext = unknown>(
   config: JsonConfig = {},
-  context?: TContext,
+  context?: TContext
 ): JsonInstance<TContext> {
   const kernel = new JsonKernelImpl<TContext>(config, context);
 
@@ -365,7 +364,7 @@ export function createJson<TContext = unknown>(
 
   const handler: ProxyHandler<JsonKernelImpl<TContext>> = {
     get(target, prop) {
-      if (typeof prop === "string") {
+      if (typeof prop === 'string') {
         const method = target.methods.get(prop);
         if (method !== undefined) {
           return method;
@@ -373,7 +372,7 @@ export function createJson<TContext = unknown>(
       }
 
       const value: unknown = Reflect.get(target, prop, target);
-      if (value === undefined && typeof prop === "string" && hasOwn(PLUGIN_METHODS, prop)) {
+      if (value === undefined && typeof prop === 'string' && hasOwn(PLUGIN_METHODS, prop)) {
         let stub = missingCache.get(prop);
         if (stub === undefined) {
           stub = missingPluginMethod(prop);
@@ -381,7 +380,7 @@ export function createJson<TContext = unknown>(
         }
         return stub;
       }
-      if (typeof value === "function") {
+      if (typeof value === 'function') {
         let bound = boundCache.get(prop);
         if (!bound) {
           bound = value.bind(target) as Function;
@@ -392,7 +391,7 @@ export function createJson<TContext = unknown>(
       return value;
     },
     has(target, prop) {
-      return (typeof prop === "string" && target.methods.has(prop)) || prop in target;
+      return (typeof prop === 'string' && target.methods.has(prop)) || prop in target;
     },
   };
 

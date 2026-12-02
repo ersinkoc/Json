@@ -21,7 +21,10 @@ describe('deep-clone', () => {
     });
 
     it('should clone nested arrays', () => {
-      const arr = [[1, 2], [3, 4]];
+      const arr = [
+        [1, 2],
+        [3, 4],
+      ];
       const cloned = deepClone(arr);
       expect(cloned).toEqual(arr);
       expect(cloned[0]).not.toBe(arr[0]);
@@ -63,7 +66,10 @@ describe('deep-clone', () => {
     });
 
     it('should clone Map objects', () => {
-      const map = new Map([['a', 1], ['b', 2]]);
+      const map = new Map([
+        ['a', 1],
+        ['b', 2],
+      ]);
       const cloned = deepClone(map);
       expect(cloned).toEqual(map);
       expect(cloned).not.toBe(map);
@@ -86,7 +92,7 @@ describe('deep-clone', () => {
         str: 'test',
         arr: [1, { a: 2 }],
         date: new Date(),
-        nested: { deep: { value: 42 } }
+        nested: { deep: { value: 42 } },
       };
       const cloned = deepClone(obj);
       expect(cloned).toEqual(obj);

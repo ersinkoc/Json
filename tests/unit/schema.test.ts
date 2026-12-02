@@ -152,10 +152,7 @@ describe('schema plugin', () => {
         type: 'object',
         required: ['name', 'email'],
       };
-      expect(
-        json.validate({ name: 'John', email: 'john@example.com' }, schema)
-          .valid
-      ).toBe(true);
+      expect(json.validate({ name: 'John', email: 'john@example.com' }, schema).valid).toBe(true);
       expect(json.validate({ name: 'John' }, schema).valid).toBe(false);
     });
 
@@ -167,12 +164,8 @@ describe('schema plugin', () => {
           age: { type: 'number' },
         },
       };
-      expect(
-        json.validate({ name: 'John', age: 30 }, schema).valid
-      ).toBe(true);
-      expect(
-        json.validate({ name: 'John', age: '30' }, schema).valid
-      ).toBe(false);
+      expect(json.validate({ name: 'John', age: 30 }, schema).valid).toBe(true);
+      expect(json.validate({ name: 'John', age: '30' }, schema).valid).toBe(false);
     });
 
     it('should validate additionalProperties false', () => {
@@ -182,9 +175,7 @@ describe('schema plugin', () => {
         additionalProperties: false,
       };
       expect(json.validate({ name: 'John' }, schema).valid).toBe(true);
-      expect(json.validate({ name: 'John', extra: 'value' }, schema).valid).toBe(
-        false
-      );
+      expect(json.validate({ name: 'John', extra: 'value' }, schema).valid).toBe(false);
     });
 
     it('should validate minProperties', () => {
@@ -236,7 +227,10 @@ describe('schema plugin', () => {
 
     it('should validate oneOf', () => {
       const schema: JsonSchema = {
-        oneOf: [{ type: 'string', minLength: 5 }, { type: 'string', maxLength: 3 }],
+        oneOf: [
+          { type: 'string', minLength: 5 },
+          { type: 'string', maxLength: 3 },
+        ],
       };
       expect(json.validate('abc', schema).valid).toBe(true);
       expect(json.validate('abcdef', schema).valid).toBe(true);
@@ -290,7 +284,9 @@ describe('schema plugin', () => {
       const schema: JsonSchema = { type: 'string', format: 'uuid' };
       // Standard UUID format: 8-4-4-4-12 hex digits
       expect(json.validate('a0eebc99-9c0b-4ef8-bb6d-6bb9bd480a4c', schema).valid).toBe(true);
-      expect(json.validate('a0eebc99-9c0b-4ef8-bb6d-6bb9-bd480-a4c6-d2cd26190a', schema).valid).toBe(false); // Too many hyphens
+      expect(
+        json.validate('a0eebc99-9c0b-4ef8-bb6d-6bb9-bd480-a4c6-d2cd26190a', schema).valid
+      ).toBe(false); // Too many hyphens
       expect(json.validate('not-a-uuid', schema).valid).toBe(false);
     });
 
@@ -326,8 +322,8 @@ describe('schema plugin', () => {
         // No properties defined - all validation via patternProperties
         patternProperties: {
           '^test_': { type: 'string' },
-          '^\\d+$': { type: 'number' }
-        }
+          '^\\d+$': { type: 'number' },
+        },
       };
       // test_name matches '^test_' (string), 123 matches '^\\d+$' (number) - both valid
       expect(json.validate({ test_name: 'value', other_key: 123 }, schema).valid).toBe(true);
@@ -342,12 +338,12 @@ describe('schema plugin', () => {
         type: 'object',
         properties: {
           // Explicitly defined properties take precedence
-          name: { type: 'string' }
+          name: { type: 'string' },
         },
         patternProperties: {
           // Keys matching this pattern but not in properties must be strings
-          '^test_': { type: 'string' }
-        }
+          '^test_': { type: 'string' },
+        },
       };
       // name is in properties (string), test_foo matches pattern (string) - valid
       expect(json.validate({ name: 'John', test_foo: 'bar' }, schema).valid).toBe(true);
@@ -362,17 +358,17 @@ describe('schema plugin', () => {
         if: {
           type: 'object',
           properties: {
-            if: { const: 'yes' }
+            if: { const: 'yes' },
           },
-          required: ['if']
+          required: ['if'],
         },
         then: {
           type: 'object',
           properties: {
-            result: { type: 'string' }
+            result: { type: 'string' },
           },
-          required: ['result']
-        }
+          required: ['result'],
+        },
       };
       // if condition matches (has property 'if' with value 'yes'), then applies (result required as string)
       expect(json.validate({ if: 'yes', result: 'value' }, schema).valid).toBe(true);
@@ -385,24 +381,24 @@ describe('schema plugin', () => {
         if: {
           type: 'object',
           properties: {
-            if: { const: 'yes' }
+            if: { const: 'yes' },
           },
-          required: ['if']
+          required: ['if'],
         },
         then: {
           type: 'object',
           properties: {
-            result: { type: 'string' }
+            result: { type: 'string' },
           },
-          required: ['result']
+          required: ['result'],
         },
         else: {
           type: 'object',
           properties: {
-            result: { type: 'number' }
+            result: { type: 'number' },
           },
-          required: ['result']
-        }
+          required: ['result'],
+        },
       };
       // if matches, then applies (result must be string)
       expect(json.validate({ if: 'yes', result: 'value' }, schema).valid).toBe(true);
@@ -415,7 +411,7 @@ describe('schema plugin', () => {
     it('should validate contains for arrays', () => {
       const schema: JsonSchema = {
         type: 'array',
-        contains: { const: 'found' }
+        contains: { const: 'found' },
       };
       expect(json.validate(['a', 'found', 'b'], schema).valid).toBe(true);
       expect(json.validate(['a', 'b'], schema).valid).toBe(false);
@@ -435,7 +431,7 @@ describe('schema plugin', () => {
       const schema: JsonSchema = {
         type: 'object',
         properties: { name: { type: 'string' } },
-        additionalProperties: { type: 'number' }
+        additionalProperties: { type: 'number' },
       };
       // name is in properties (string), age is additional but matches additionalProperties (number)
       expect(json.validate({ name: 'John', age: 30 }, schema).valid).toBe(true);
@@ -449,8 +445,8 @@ describe('schema plugin', () => {
       const schema: JsonSchema = {
         type: 'object',
         patternProperties: {
-          '^test_': { type: 'string' }
-        }
+          '^test_': { type: 'string' },
+        },
       };
       expect(json.validate({ test_1: 'value', other: 'data' }, schema).valid).toBe(true);
     });

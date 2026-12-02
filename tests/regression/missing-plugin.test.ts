@@ -12,16 +12,45 @@ import type { JsonMethods, JsonPlugin } from '../../src/types';
 
 // Every method typed on JsonInstance (compile error if JsonMethods gains one that is not listed).
 const typedMethods = [
-  'parse', 'safeParse', 'stringify', 'set', 'remove', 'paths', 'query', 'merge', 'flatten',
-  'unflatten', 'pick', 'omit', 'sortKeys', 'mapValues', 'filterValues', 'diff', 'patch',
-  'validatePatch', 'reversePatch', 'validate', 'compile', 'is', 'repair', 'parse5', 'stringify5',
-  'infer', 'stream', 'freeze', 'immutableSet', 'immutableRemove', 'clone', 'isFrozen',
+  'parse',
+  'safeParse',
+  'stringify',
+  'set',
+  'remove',
+  'paths',
+  'query',
+  'merge',
+  'flatten',
+  'unflatten',
+  'pick',
+  'omit',
+  'sortKeys',
+  'mapValues',
+  'filterValues',
+  'diff',
+  'patch',
+  'validatePatch',
+  'reversePatch',
+  'validate',
+  'compile',
+  'is',
+  'repair',
+  'parse5',
+  'stringify5',
+  'infer',
+  'stream',
+  'freeze',
+  'immutableSet',
+  'immutableRemove',
+  'clone',
+  'isFrozen',
 ] as const satisfies readonly (keyof JsonMethods)[];
 type Unlisted = Exclude<keyof JsonMethods, (typeof typedMethods)[number]>;
 const allListed: [Unlisted] extends [never] ? true : Unlisted = true;
 
 const bundled: Array<[exportName: string, plugin: JsonPlugin]> = Object.entries(plugins).filter(
-  (entry): entry is [string, JsonPlugin] => /Plugin$/.test(entry[0]) && !entry[0].startsWith('create'),
+  (entry): entry is [string, JsonPlugin] =>
+    /Plugin$/.test(entry[0]) && !entry[0].startsWith('create')
 );
 
 function thrown(fn: () => unknown): PluginError {
@@ -46,10 +75,12 @@ describe('using a plugin method before loading its plugin', () => {
 
   it('default json export: diff() and patch() name the plugins to load', () => {
     expect(thrown(() => json.diff({ a: 1 }, { a: 2 })).message).toContain(
-      'Load it first with .use(diffPlugin) (import { diffPlugin } from \'@oxog/json/plugins\')',
+      "Load it first with .use(diffPlugin) (import { diffPlugin } from '@oxog/json/plugins')"
     );
     expect(thrown(() => json.patch({}, [])).message).toContain('.use(diffPlugin, patchPlugin)');
-    expect(thrown(() => json.call('diff', {}, {})).message).toMatch(/^Method "diff" not found: diff\(\) is provided/);
+    expect(thrown(() => json.call('diff', {}, {})).message).toMatch(
+      /^Method "diff" not found: diff\(\) is provided/
+    );
     // core methods keep working
     expect(json.parse('[1]')).toEqual([1]);
     expect(json.get({ a: { b: 1 } }, 'a.b')).toBe(1);
@@ -58,15 +89,23 @@ describe('using a plugin method before loading its plugin', () => {
   it('stream methods name the stream plugin', () => {
     const j = createJson();
     expect(thrown(() => j.stream.parse(null as never)).message).toContain(
-      'stream.parse() is provided by the "stream" plugin',
+      'stream.parse() is provided by the "stream" plugin'
     );
-    expect(thrown(() => j.stream.stringifyLines([], null as never)).context).toMatchObject({ pluginName: 'stream' });
+    expect(thrown(() => j.stream.stringifyLines([], null as never)).context).toMatchObject({
+      pluginName: 'stream',
+    });
   });
 
   it('get(obj, path) / has(obj, path) without the query plugin throw instead of returning undefined/false', () => {
     const j = createJson();
-    expect(thrown(() => j.get({ a: 1 }, 'a')).context).toMatchObject({ pluginName: 'query', method: 'get' });
-    expect(thrown(() => j.has({ a: 1 }, 'a')).context).toMatchObject({ pluginName: 'query', method: 'has' });
+    expect(thrown(() => j.get({ a: 1 }, 'a')).context).toMatchObject({
+      pluginName: 'query',
+      method: 'get',
+    });
+    expect(thrown(() => j.has({ a: 1 }, 'a')).context).toMatchObject({
+      pluginName: 'query',
+      method: 'has',
+    });
     // the kernel lookups by name are unchanged
     expect(j.get('parse')).toBeUndefined();
     expect(j.has('parse')).toBe(false);
@@ -80,13 +119,16 @@ describe('using a plugin method before loading its plugin', () => {
       if (plugin.dependencies?.includes('diff')) loaded.use(plugins.diffPlugin);
       const before = new Set<string>((loaded.methods as Map<string, unknown>).keys());
       loaded.use(plugin);
-      const registered = [...(loaded.methods as Map<string, unknown>).keys()].filter((name) => !before.has(name));
+      const registered = [...(loaded.methods as Map<string, unknown>).keys()].filter(
+        (name) => !before.has(name)
+      );
       expect(registered.length).toBeGreaterThan(0);
       for (const name of registered) {
         covered.add(name);
         if (name === 'get' || name === 'has') continue; // kernel methods too; covered above
         const fresh = createJson();
-        const call = () => (name === 'stream' ? fresh.stream.parse(null as never) : (fresh[name] as () => unknown)());
+        const call = () =>
+          name === 'stream' ? fresh.stream.parse(null as never) : (fresh[name] as () => unknown)();
         const error = thrown(call);
         expect(error.context).toMatchObject({ pluginName: plugin.name });
         expect(error.message).toContain(exportName);

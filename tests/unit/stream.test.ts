@@ -22,13 +22,13 @@ describe('stream plugin', () => {
     it('should parse JSONL strings', async () => {
       const input = '{"a":1}\n{"b":2}\n{"c":3}';
       const results: unknown[] = [];
-      
+
       for await (const item of (json as any).stream.parseLines(
         new ReadableStream({
           start(controller) {
             controller.enqueue(new TextEncoder().encode(input));
             controller.close();
-          }
+          },
         })
       )) {
         results.push(item);
@@ -39,12 +39,12 @@ describe('stream plugin', () => {
 
     it('should handle empty input', async () => {
       const results: unknown[] = [];
-      
+
       for await (const item of (json as any).stream.parseLines(
         new ReadableStream({
           start(controller) {
             controller.close();
-          }
+          },
         })
       )) {
         results.push(item);
@@ -58,11 +58,11 @@ describe('stream plugin', () => {
     it('should stringify to JSONL', async () => {
       const data = [{ a: 1 }, { b: 2 }];
       const chunks: string[] = [];
-      
+
       const writable = new WritableStream({
         write(chunk) {
           chunks.push(new TextDecoder().decode(chunk));
-        }
+        },
       });
 
       await (json as any).stream.stringifyLines(data, writable);

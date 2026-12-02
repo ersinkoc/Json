@@ -1,12 +1,7 @@
-import type {
-  JsonKernel,
-  JsonPlugin,
-  JsonPatchOperation,
-  JsonValue,
-} from "../../types";
-import { JsonPatchError } from "../../errors";
-import { isObject, isArray, hasOwn, setOwn, deepEqual } from "../../utils";
-import { deepClone } from "../../utils/deep-clone";
+import type { JsonKernel, JsonPlugin, JsonPatchOperation, JsonValue } from '../../types';
+import { JsonPatchError } from '../../errors';
+import { isObject, isArray, hasOwn, setOwn, deepEqual } from '../../utils';
+import { deepClone } from '../../utils/deep-clone';
 
 // ---------------------------------------------------------------------------
 // JSON Pointer (RFC 6901)
@@ -17,7 +12,7 @@ const ARRAY_INDEX = /^(0|[1-9][0-9]*)$/;
 
 /** Escapes a single reference token (`~` → `~0`, `/` → `~1`). */
 export function escapePointerToken(token: string): string {
-  return token.replace(/~/g, "~0").replace(/\//g, "~1");
+  return token.replace(/~/g, '~0').replace(/\//g, '~1');
 }
 
 /**
@@ -25,28 +20,26 @@ export function escapePointerToken(token: string): string {
  * the member named `""`.
  */
 export function parsePointer(pointer: string): string[] {
-  if (typeof pointer !== "string") {
+  if (typeof pointer !== 'string') {
     throw new JsonPatchError(`Invalid JSON Pointer: ${String(pointer)}`);
   }
-  if (pointer === "") return [];
+  if (pointer === '') return [];
   const cached = pointerCache.get(pointer);
   if (cached) return cached;
 
-  if (pointer[0] !== "/") {
-    throw new JsonPatchError(
-      `Invalid JSON Pointer "${pointer}": must be empty or start with "/"`,
-    );
+  if (pointer[0] !== '/') {
+    throw new JsonPatchError(`Invalid JSON Pointer "${pointer}": must be empty or start with "/"`);
   }
   const tokens = pointer
     .slice(1)
-    .split("/")
+    .split('/')
     .map((token) => {
       if (/~(?![01])/.test(token)) {
         throw new JsonPatchError(
-          `Invalid JSON Pointer "${pointer}": "~" must be followed by 0 or 1`,
+          `Invalid JSON Pointer "${pointer}": "~" must be followed by 0 or 1`
         );
       }
-      return token.replace(/~1/g, "/").replace(/~0/g, "~");
+      return token.replace(/~1/g, '/').replace(/~0/g, '~');
     });
 
   if (pointerCache.size > 1000) {
@@ -58,7 +51,7 @@ export function parsePointer(pointer: string): string[] {
 }
 
 function arrayIndex(token: string, length: number, allowEnd: boolean, pointer: string): number {
-  if (allowEnd && token === "-") return length;
+  if (allowEnd && token === '-') return length;
   if (!ARRAY_INDEX.test(token)) {
     throw new JsonPatchError(`Invalid array index "${token}" in "${pointer}"`);
   }
@@ -168,10 +161,10 @@ function isProperPrefix(prefix: string[], tokens: string[]): boolean {
 
 function requireField(op: Record<string, unknown>, field: string, index: number): void {
   if (!hasOwn(op, field)) {
-    throw new JsonPatchError(
-      `Operation ${index} (${String(op.op)}) is missing "${field}"`,
-      { operation: op, index },
-    );
+    throw new JsonPatchError(`Operation ${index} (${String(op.op)}) is missing "${field}"`, {
+      operation: op,
+      index,
+    });
   }
 }
 
@@ -181,42 +174,40 @@ function applyOperation(doc: unknown, operation: JsonPatchOperation, index: numb
     throw new JsonPatchError(`Operation ${index} is not an object`, { operation, index });
   }
   const op = operation as unknown as Record<string, unknown>;
-  requireField(op, "path", index);
+  requireField(op, 'path', index);
   const path = op.path as string;
 
   try {
     switch (op.op) {
-      case "add":
-        requireField(op, "value", index);
+      case 'add':
+        requireField(op, 'value', index);
         return addAt(doc, path, deepClone(op.value));
-      case "remove":
+      case 'remove':
         return removeAt(doc, path);
-      case "replace":
-        requireField(op, "value", index);
+      case 'replace':
+        requireField(op, 'value', index);
         return replaceAt(doc, path, deepClone(op.value));
-      case "move": {
-        requireField(op, "from", index);
+      case 'move': {
+        requireField(op, 'from', index);
         const from = op.from as string;
         if (from === path) {
           resolve(doc, parsePointer(from), from);
           return doc;
         }
         if (isProperPrefix(parsePointer(from), parsePointer(path))) {
-          throw new JsonPatchError(
-            `Cannot move "${from}" into its own child "${path}"`,
-          );
+          throw new JsonPatchError(`Cannot move "${from}" into its own child "${path}"`);
         }
         const value = resolve(doc, parsePointer(from), from);
         return addAt(removeAt(doc, from), path, value);
       }
-      case "copy": {
-        requireField(op, "from", index);
+      case 'copy': {
+        requireField(op, 'from', index);
         const from = op.from as string;
         const value = deepClone(resolve(doc, parsePointer(from), from));
         return addAt(doc, path, value);
       }
-      case "test": {
-        requireField(op, "value", index);
+      case 'test': {
+        requireField(op, 'value', index);
         const actual = resolve(doc, parsePointer(path), path);
         if (!deepEqual(actual, op.value)) {
           throw new JsonPatchError(`Test failed at path "${path}"`);
@@ -240,7 +231,7 @@ function applyOperation(doc: unknown, operation: JsonPatchOperation, index: numb
 /** RFC 6902 apply: atomic (the input is never mutated; any error aborts the whole patch). */
 export function applyPatch(obj: unknown, operations: JsonPatchOperation[]): unknown {
   if (!isArray(operations)) {
-    throw new JsonPatchError("Patch must be an array of operations");
+    throw new JsonPatchError('Patch must be an array of operations');
   }
   let doc = deepClone(obj);
   for (let i = 0; i < operations.length; i++) {
@@ -257,25 +248,25 @@ function generateDiff(
   before: unknown,
   after: unknown,
   path: string,
-  operations: JsonPatchOperation[],
+  operations: JsonPatchOperation[]
 ): void {
   if (before === after) {
     return;
   }
 
   if (before === undefined) {
-    operations.push({ op: "add", path, value: after as JsonValue });
+    operations.push({ op: 'add', path, value: after as JsonValue });
     return;
   }
 
   if (after === undefined) {
-    operations.push({ op: "remove", path });
+    operations.push({ op: 'remove', path });
     return;
   }
 
   if (isArray(before) && isArray(after)) {
     if (before.length !== after.length) {
-      operations.push({ op: "replace", path, value: after as JsonValue });
+      operations.push({ op: 'replace', path, value: after as JsonValue });
       return;
     }
     for (let i = 0; i < before.length; i++) {
@@ -288,7 +279,7 @@ function generateDiff(
     for (const key of Object.keys(before)) {
       const keyPath = `${path}/${escapePointerToken(key)}`;
       if (!hasOwn(after, key)) {
-        operations.push({ op: "remove", path: keyPath });
+        operations.push({ op: 'remove', path: keyPath });
       } else {
         generateDiff(before[key], after[key], keyPath, operations);
       }
@@ -296,7 +287,7 @@ function generateDiff(
     for (const key of Object.keys(after)) {
       if (!hasOwn(before, key)) {
         operations.push({
-          op: "add",
+          op: 'add',
           path: `${path}/${escapePointerToken(key)}`,
           value: after[key] as JsonValue,
         });
@@ -305,17 +296,22 @@ function generateDiff(
     return;
   }
 
-  if (typeof before === "number" && typeof after === "number" && Number.isNaN(before) && Number.isNaN(after)) {
+  if (
+    typeof before === 'number' &&
+    typeof after === 'number' &&
+    Number.isNaN(before) &&
+    Number.isNaN(after)
+  ) {
     return;
   }
 
-  operations.push({ op: "replace", path, value: after as JsonValue });
+  operations.push({ op: 'replace', path, value: after as JsonValue });
 }
 
 export function createDiffPlugin(): JsonPlugin {
   return {
-    name: "diff",
-    version: "1.0.0",
+    name: 'diff',
+    version: '1.0.0',
 
     install(kernel: JsonKernel) {
       /** @example
@@ -337,13 +333,13 @@ export function createDiffPlugin(): JsonPlugin {
        * ```
        */
       kernel.register(
-        "diff",
+        'diff',
         (before: unknown, after: unknown): JsonPatchOperation[] => {
           const operations: JsonPatchOperation[] = [];
-          generateDiff(before, after, "", operations);
+          generateDiff(before, after, '', operations);
           return operations;
         },
-        'diff',
+        'diff'
       );
     },
   };
@@ -353,9 +349,9 @@ export const diffPlugin = createDiffPlugin();
 
 export function createPatchPlugin(): JsonPlugin {
   return {
-    name: "patch",
-    version: "1.0.0",
-    dependencies: ["diff"],
+    name: 'patch',
+    version: '1.0.0',
+    dependencies: ['diff'],
 
     install(kernel: JsonKernel) {
       /** @example
@@ -383,11 +379,11 @@ export function createPatchPlugin(): JsonPlugin {
        * ```
        */
       kernel.register(
-        "patch",
+        'patch',
         (obj: unknown, operations: JsonPatchOperation[]): unknown => {
           return applyPatch(obj, operations);
         },
-        'patch',
+        'patch'
       );
 
       /** @example
@@ -405,12 +401,10 @@ export function createPatchPlugin(): JsonPlugin {
        * ```
        */
       kernel.register(
-        "validatePatch",
-        (
-          operations: JsonPatchOperation[],
-        ): { valid: boolean; errors?: string[] } => {
+        'validatePatch',
+        (operations: JsonPatchOperation[]): { valid: boolean; errors?: string[] } => {
           const errors: string[] = [];
-          const validOps = ["add", "remove", "replace", "move", "copy", "test"];
+          const validOps = ['add', 'remove', 'replace', 'move', 'copy', 'test'];
 
           for (let i = 0; i < operations.length; i++) {
             const operation = operations[i];
@@ -429,33 +423,24 @@ export function createPatchPlugin(): JsonPlugin {
               errors.push(`Operation ${i}: invalid op "${op}"`);
             }
 
-            if (!("path" in operation) || typeof operation.path !== "string") {
+            if (!('path' in operation) || typeof operation.path !== 'string') {
               errors.push(`Operation ${i}: missing or invalid "path" field`);
-            } else if (operation.path !== "" && !operation.path.startsWith("/")) {
+            } else if (operation.path !== '' && !operation.path.startsWith('/')) {
               errors.push(`Operation ${i}: "path" must be "" or start with "/"`);
             }
 
-            if (
-              (op === "add" || op === "replace" || op === "test") &&
-              !("value" in operation)
-            ) {
-              errors.push(
-                `Operation ${i}: missing "value" field for ${op} operation`,
-              );
+            if ((op === 'add' || op === 'replace' || op === 'test') && !('value' in operation)) {
+              errors.push(`Operation ${i}: missing "value" field for ${op} operation`);
             }
 
-            if ((op === "move" || op === "copy") && !("from" in operation)) {
-              errors.push(
-                `Operation ${i}: missing "from" field for ${op} operation`,
-              );
+            if ((op === 'move' || op === 'copy') && !('from' in operation)) {
+              errors.push(`Operation ${i}: missing "from" field for ${op} operation`);
             }
           }
 
-          return errors.length === 0
-            ? { valid: true }
-            : { valid: false, errors };
+          return errors.length === 0 ? { valid: true } : { valid: false, errors };
         },
-        'patch',
+        'patch'
       );
 
       /** @example
@@ -478,14 +463,11 @@ export function createPatchPlugin(): JsonPlugin {
        * ```
        */
       kernel.register(
-        "reversePatch",
-        (
-          operations: JsonPatchOperation[],
-          original: unknown,
-        ): JsonPatchOperation[] => {
+        'reversePatch',
+        (operations: JsonPatchOperation[], original: unknown): JsonPatchOperation[] => {
           return reversePatch(operations, original);
         },
-        'patch',
+        'patch'
       );
     },
   };
@@ -498,12 +480,9 @@ export const patchPlugin = createPatchPlugin();
  * `original`, so every inverse reflects the state the operation actually saw.
  * Applying the result to `patch(original, operations)` yields `original`.
  */
-function reversePatch(
-  operations: JsonPatchOperation[],
-  original: unknown,
-): JsonPatchOperation[] {
+function reversePatch(operations: JsonPatchOperation[], original: unknown): JsonPatchOperation[] {
   if (!isArray(operations)) {
-    throw new JsonPatchError("Patch must be an array of operations");
+    throw new JsonPatchError('Patch must be an array of operations');
   }
   let doc = deepClone(original);
   const inverses: JsonPatchOperation[][] = [];
@@ -512,96 +491,96 @@ function reversePatch(
   const landed = (pointer: string): string => {
     const tokens = parsePointer(pointer);
     if (tokens.length === 0) return pointer;
-    if (tokens[tokens.length - 1] !== "-") return pointer;
+    if (tokens[tokens.length - 1] !== '-') return pointer;
     const parent = resolve(doc, tokens.slice(0, -1), pointer);
     // "-" is only the end-of-array marker when the parent is an array.
     if (!isArray(parent)) return pointer;
     return [...tokens.slice(0, -1), String(parent.length)]
-      .map((t) => "/" + escapePointerToken(t))
-      .join("");
+      .map((t) => '/' + escapePointerToken(t))
+      .join('');
   };
 
   // Inverse of "put a value at pointer" (add semantics).
   const undoAdd = (pointer: string): JsonPatchOperation[] => {
     const tokens = parsePointer(pointer);
     if (tokens.length === 0) {
-      return [{ op: "replace", path: "", value: deepClone(doc) as JsonValue }];
+      return [{ op: 'replace', path: '', value: deepClone(doc) as JsonValue }];
     }
     const parent = resolve(doc, tokens.slice(0, -1), pointer);
     const target = landed(pointer);
     if (isObject(parent) && hasOwn(parent, tokens[tokens.length - 1]!)) {
       return [
         {
-          op: "replace",
+          op: 'replace',
           path: target,
           value: deepClone(resolve(doc, tokens, pointer)) as JsonValue,
         },
       ];
     }
-    return [{ op: "remove", path: target }];
+    return [{ op: 'remove', path: target }];
   };
 
   for (let i = 0; i < operations.length; i++) {
     const operation = operations[i]!;
     const op = operation as unknown as Record<string, unknown>;
     let inverse: JsonPatchOperation[] = [];
-    if (isObject(operation) && typeof op.path === "string") {
+    if (isObject(operation) && typeof op.path === 'string') {
       const path = op.path;
       switch (op.op) {
-        case "add":
-        case "copy":
+        case 'add':
+        case 'copy':
           inverse = undoAdd(path);
           break;
-        case "remove":
+        case 'remove':
           inverse = [
             {
-              op: "add",
+              op: 'add',
               path,
               value: deepClone(getValueByPointer(doc, path)) as JsonValue,
             },
           ];
           break;
-        case "replace":
+        case 'replace':
           inverse = [
             {
-              op: "replace",
+              op: 'replace',
               path,
               value: deepClone(getValueByPointer(doc, path)) as JsonValue,
             },
           ];
           break;
-        case "move": {
-          const from = typeof op.from === "string" ? op.from : "";
+        case 'move': {
+          const from = typeof op.from === 'string' ? op.from : '';
           if (from !== path) {
             // Undo the implicit overwrite at `path`, then move the value back.
-            const overwritten = undoAdd(path).filter((o) => o.op === "replace");
+            const overwritten = undoAdd(path).filter((o) => o.op === 'replace');
             doc = applyOperation(doc, operation, i);
             let target = path;
             const tokens = parsePointer(path);
             const parent = tokens.length > 0 ? resolve(doc, tokens.slice(0, -1), path) : undefined;
-            if (tokens[tokens.length - 1] === "-" && isArray(parent)) {
+            if (tokens[tokens.length - 1] === '-' && isArray(parent)) {
               target = [...tokens.slice(0, -1), String(parent.length - 1)]
-                .map((t) => "/" + escapePointerToken(t))
-                .join("");
+                .map((t) => '/' + escapePointerToken(t))
+                .join('');
             }
             inverses.push([
-              { op: "move", from: target, path: from },
+              { op: 'move', from: target, path: from },
               ...overwritten.map(
                 (o) =>
                   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- needed: without it `op` widens to string (TS2322)
                   ({
-                    op: "add",
+                    op: 'add',
                     path: target,
                     value: (o as { value: JsonValue }).value,
-                  }) as JsonPatchOperation,
+                  }) as JsonPatchOperation
               ),
             ]);
             continue;
           }
           break;
         }
-        case "test":
-          inverse = [{ op: "test", path, value: op.value as JsonValue }];
+        case 'test':
+          inverse = [{ op: 'test', path, value: op.value as JsonValue }];
           break;
       }
     }

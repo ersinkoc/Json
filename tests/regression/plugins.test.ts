@@ -8,7 +8,12 @@ import { repairPlugin } from '../../src/plugins/optional/repair.plugin';
 import { json5Plugin } from '../../src/plugins/optional/json5.plugin';
 import { typePlugin } from '../../src/plugins/optional/type.plugin';
 import { streamPlugin } from '../../src/plugins/optional/stream.plugin';
-import { CircularReferenceError, JsonParseError, MaxDepthError, PluginError } from '../../src/errors';
+import {
+  CircularReferenceError,
+  JsonParseError,
+  MaxDepthError,
+  PluginError,
+} from '../../src/errors';
 import { VERSION } from '../../src/version';
 import type { JsonPlugin } from '../../src/types';
 
@@ -32,7 +37,9 @@ describe('schema', () => {
     for (const value of [undefined, () => 1, NaN, Symbol('s'), 10n]) {
       expect(json.validate(value, body).valid).toBe(false);
     }
-    expect(json.validate(undefined, body).errors[0]?.message).toBe('Expected type object, got undefined');
+    expect(json.validate(undefined, body).errors[0]?.message).toBe(
+      'Expected type object, got undefined'
+    );
     expect(json.validate(NaN, { type: 'number' }).valid).toBe(false);
     expect(json.validate({ id: 1 }, body).valid).toBe(true);
   });
@@ -52,10 +59,28 @@ describe('schema', () => {
 
   it('format ipv6 requires eight groups (or one "::") and accepts a trailing IPv4 address', () => {
     const ipv6 = (s: string) => json.validate(s, { type: 'string', format: 'ipv6' }).valid;
-    for (const s of ['::', '::1', '1::', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:192.0.2.1', '1:2:3:4:5:6:1.2.3.4']) {
+    for (const s of [
+      '::',
+      '::1',
+      '1::',
+      '2001:db8::1',
+      '1:2:3:4:5:6:7:8',
+      '::ffff:192.0.2.1',
+      '1:2:3:4:5:6:1.2.3.4',
+    ]) {
       expect([s, ipv6(s)]).toEqual([s, true]);
     }
-    for (const s of ['1:', ':1', '1:2', '1:2:3', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '1:2:3:4:5:6:7:8::', '2001::db8::1', '::ffff:256.0.0.1']) {
+    for (const s of [
+      '1:',
+      ':1',
+      '1:2',
+      '1:2:3',
+      '1:2:3:4:5:6:7',
+      '1:2:3:4:5:6:7:8:9',
+      '1:2:3:4:5:6:7:8::',
+      '2001::db8::1',
+      '::ffff:256.0.0.1',
+    ]) {
       expect([s, ipv6(s)]).toEqual([s, false]);
     }
   });
@@ -63,13 +88,20 @@ describe('schema', () => {
   it('resolves local $ref (definitions, $defs, recursive) instead of accepting everything', () => {
     const schema = {
       definitions: { n: { type: 'number' } },
-      $defs: { node: { type: 'object', properties: { next: { $ref: '#/$defs/node' }, v: { $ref: '#/definitions/n' } } } },
+      $defs: {
+        node: {
+          type: 'object',
+          properties: { next: { $ref: '#/$defs/node' }, v: { $ref: '#/definitions/n' } },
+        },
+      },
       properties: { a: { $ref: '#/definitions/n' }, tree: { $ref: '#/$defs/node' } },
     };
     expect(json.validate({ a: 1 }, schema).valid).toBe(true);
     expect(json.validate({ a: 'x' }, schema).valid).toBe(false);
     expect(json.validate({ tree: { next: { next: { v: 1 } } } }, schema).valid).toBe(true);
-    expect(json.validate({ tree: { next: { next: { v: 'bad' } } } }, schema).errors[0]?.path).toBe('/tree/next/next/v');
+    expect(json.validate({ tree: { next: { next: { v: 'bad' } } } }, schema).errors[0]?.path).toBe(
+      '/tree/next/next/v'
+    );
   });
 
   it('fails closed on unresolvable or looping $ref', () => {
@@ -84,7 +116,15 @@ describe('schema', () => {
     expect(json.validate({ a: 1 }, { enum: [{ a: 1 }] }).valid).toBe(true);
     expect(json.validate([1, 2], { const: [1, 2] }).valid).toBe(true);
     expect(json.validate([1, 3], { const: [1, 2] }).valid).toBe(false);
-    expect(json.validate([{ a: 1, b: 2 }, { b: 2, a: 1 }], { uniqueItems: true }).valid).toBe(false);
+    expect(
+      json.validate(
+        [
+          { a: 1, b: 2 },
+          { b: 2, a: 1 },
+        ],
+        { uniqueItems: true }
+      ).valid
+    ).toBe(false);
     expect(json.validate([{ a: 1 }, { a: 2 }], { uniqueItems: true }).valid).toBe(true);
   });
 
@@ -98,14 +138,22 @@ describe('schema', () => {
   it('tuple items + additionalItems, boolean schemas, propertyNames, dependencies', () => {
     const tuple = { items: [{ type: 'string' }, { type: 'number' }] };
     expect(json.validate(['a', 1, 'extra'], tuple).valid).toBe(true);
-    expect(json.validate(['a', 1, 'extra'], { ...tuple, additionalItems: false }).valid).toBe(false);
-    expect(json.validate(['a', 1, 2], { ...tuple, additionalItems: { type: 'number' } }).valid).toBe(true);
+    expect(json.validate(['a', 1, 'extra'], { ...tuple, additionalItems: false }).valid).toBe(
+      false
+    );
+    expect(
+      json.validate(['a', 1, 2], { ...tuple, additionalItems: { type: 'number' } }).valid
+    ).toBe(true);
     expect(json.validate({ a: 1 }, { properties: { a: false as never } }).valid).toBe(false);
     expect(json.validate({ a: 1 }, { properties: { a: true as never } }).valid).toBe(true);
     expect(json.validate({ Bad: 1 }, { propertyNames: { pattern: '^[a-z]+$' } }).valid).toBe(false);
     expect(json.validate({ card: 1 }, { dependencies: { card: ['billing'] } }).valid).toBe(false);
-    expect(json.validate({ card: 1, billing: 2 }, { dependencies: { card: ['billing'] } }).valid).toBe(true);
-    expect(json.validate({ card: 1 }, { dependencies: { card: { required: ['zip'] } } }).valid).toBe(false);
+    expect(
+      json.validate({ card: 1, billing: 2 }, { dependencies: { card: ['billing'] } }).valid
+    ).toBe(true);
+    expect(
+      json.validate({ card: 1 }, { dependencies: { card: { required: ['zip'] } } }).valid
+    ).toBe(false);
   });
 
   it('validates the uri format', () => {
@@ -122,11 +170,17 @@ describe('schema', () => {
 describe('repair', () => {
   it('does not touch commas, brackets or slashes inside strings', () => {
     expect(JSON.parse(json.repair('{"a": "x,}", "b": "[1,]",}'))).toEqual({ a: 'x,}', b: '[1,]' });
-    expect(JSON.parse(json.repair("{url: 'http://a.com/*x*/', n: 1,}"))).toEqual({ url: 'http://a.com/*x*/', n: 1 });
+    expect(JSON.parse(json.repair("{url: 'http://a.com/*x*/', n: 1,}"))).toEqual({
+      url: 'http://a.com/*x*/',
+      n: 1,
+    });
   });
 
   it('escapes double quotes inside single-quoted strings', () => {
-    expect(JSON.parse(json.repair(`{'a': 'say "hi"', 'b': 'it\\'s'}`))).toEqual({ a: 'say "hi"', b: "it's" });
+    expect(JSON.parse(json.repair(`{'a': 'say "hi"', 'b': 'it\\'s'}`))).toEqual({
+      a: 'say "hi"',
+      b: "it's",
+    });
   });
 
   it('runs in linear time on large inputs', () => {
@@ -138,7 +192,10 @@ describe('repair', () => {
   });
 
   it('README example produces valid JSON', () => {
-    expect(JSON.parse(json.repair('{name: "test", items: [1, 2, 3,],}'))).toEqual({ name: 'test', items: [1, 2, 3] });
+    expect(JSON.parse(json.repair('{name: "test", items: [1, 2, 3,],}'))).toEqual({
+      name: 'test',
+      items: [1, 2, 3],
+    });
   });
 });
 
@@ -148,7 +205,18 @@ describe('json5', () => {
     expect(json.parse5('-Infinity')).toBe(-Infinity);
     expect(json.parse5('+NaN')).toBeNaN();
     expect(json.parse5('[.5, 5., +1, -0x1F, 1e3, 0xff]')).toEqual([0.5, 5, 1, -31, 1000, 255]);
-    for (const bad of ['+', '-', '1e', '0x', '1.2.3', '"\\u12"', '"\\xZZ"', '"a\nb"', '1 /* open', '[1,,2]']) {
+    for (const bad of [
+      '+',
+      '-',
+      '1e',
+      '0x',
+      '1.2.3',
+      '"\\u12"',
+      '"\\xZZ"',
+      '"a\nb"',
+      '1 /* open',
+      '[1,,2]',
+    ]) {
       expect(() => json.parse5(bad), bad).toThrow(JsonParseError);
     }
   });
@@ -206,11 +274,29 @@ describe('kernel', () => {
     const b = createJson();
     b.use(preset.full);
     for (const k of [a, b]) {
-      for (const m of ['query', 'merge', 'diff', 'patch', 'validate', 'repair', 'parse5', 'infer', 'freeze', 'stream']) {
+      for (const m of [
+        'query',
+        'merge',
+        'diff',
+        'patch',
+        'validate',
+        'repair',
+        'parse5',
+        'infer',
+        'freeze',
+        'stream',
+      ]) {
         expect(k.has(m), m).toBe(true);
       }
     }
-    for (const name of ['minimal', 'validation', 'manipulation', 'formats', 'streaming', 'processing'] as const) {
+    for (const name of [
+      'minimal',
+      'validation',
+      'manipulation',
+      'formats',
+      'streaming',
+      'processing',
+    ] as const) {
       expect(Array.isArray(preset[name]), name).toBe(true);
     }
     const custom = createJson();
@@ -246,12 +332,16 @@ describe('stream', () => {
   it('stringify / stringifyLines use json.stringify semantics', async () => {
     const write = async (fn: (w: WritableStream<Uint8Array>) => Promise<void>) => {
       let out = '';
-      await fn(new WritableStream<Uint8Array>({ write: (c) => void (out += new TextDecoder().decode(c)) }));
+      await fn(
+        new WritableStream<Uint8Array>({ write: (c) => void (out += new TextDecoder().decode(c)) })
+      );
       return out;
     };
     const circular: Record<string, unknown> = {};
     circular.self = circular;
-    await expect(write((w) => json.stream.stringify(circular, w))).rejects.toBeInstanceOf(CircularReferenceError);
+    await expect(write((w) => json.stream.stringify(circular, w))).rejects.toBeInstanceOf(
+      CircularReferenceError
+    );
     expect(await write((w) => json.stream.stringify(undefined, w))).toBe('null');
     expect(await write((w) => json.stream.stringify({ n: 10n }, w))).toBe('{\n  "n": 10\n}');
     expect(await write((w) => json.stream.stringifyLines([1, undefined], w))).toBe('1\nnull\n');
@@ -265,12 +355,9 @@ describe('stream', () => {
 
   it('parses values that span chunk boundaries', async () => {
     const chunks = ['{"a":', '1}{"b"', ':[1,', '2]}', ' [3', ']\n{"s":"}{\\""}'];
-    expect(await collect(json.stream.parse(Readable.from(chunks.map((c) => Buffer.from(c)))))).toEqual([
-      { a: 1 },
-      { b: [1, 2] },
-      [3],
-      { s: '}{"' },
-    ]);
+    expect(
+      await collect(json.stream.parse(Readable.from(chunks.map((c) => Buffer.from(c)))))
+    ).toEqual([{ a: 1 }, { b: [1, 2] }, [3], { s: '}{"' }]);
   });
 
   it('handles multi-byte characters split across chunks (web streams too)', async () => {
@@ -287,11 +374,19 @@ describe('stream', () => {
   it('throws on invalid input by default, skips with skipInvalid', async () => {
     const lines = () => Readable.from(['{"a":1}\n{oops\n{"b":2}']);
     await expect(collect(json.stream.parseLines(lines()))).rejects.toThrow(/line 2/);
-    expect(await collect(json.stream.parseLines(lines(), { skipInvalid: true }))).toEqual([{ a: 1 }, { b: 2 }]);
+    expect(await collect(json.stream.parseLines(lines(), { skipInvalid: true }))).toEqual([
+      { a: 1 },
+      { b: 2 },
+    ]);
     const values = () => Readable.from(['{"a":1}{"b":}{"c":3}']);
     await expect(collect(json.stream.parse(values()))).rejects.toThrow(JsonParseError);
-    expect(await collect(json.stream.parse(values(), { skipInvalid: true }))).toEqual([{ a: 1 }, { c: 3 }]);
-    await expect(collect(json.stream.parse(Readable.from(['{"a":'])))).rejects.toThrow(/end of stream/);
+    expect(await collect(json.stream.parse(values(), { skipInvalid: true }))).toEqual([
+      { a: 1 },
+      { c: 3 },
+    ]);
+    await expect(collect(json.stream.parse(Readable.from(['{"a":'])))).rejects.toThrow(
+      /end of stream/
+    );
   });
 
   it('stringify / stringifyLines write to Node and web streams', async () => {
@@ -308,7 +403,12 @@ describe('stream', () => {
     expect(chunks.join('')).toBe('{\n  "a": [\n    1\n  ]\n}{"a":1}\n2\n');
 
     const received: Uint8Array[] = [];
-    const web = () => new WritableStream<Uint8Array>({ write(c) { received.push(c); } });
+    const web = () =>
+      new WritableStream<Uint8Array>({
+        write(c) {
+          received.push(c);
+        },
+      });
     await json.stream.stringify([1, 2], web());
     await json.stream.stringifyLines([{ b: 2 }], web());
     expect(Buffer.concat(received).toString()).toBe('[\n  1,\n  2\n]{"b":2}\n');

@@ -1,13 +1,27 @@
 // Runs against the installed package (scripts/check-package.mjs).
 import assert from 'node:assert/strict';
-import json, { createJson, JsonError, JsonParseError, JsonPatchError, JsonKernelImpl, VERSION } from '@oxog/json';
+import json, {
+  createJson,
+  JsonError,
+  JsonParseError,
+  JsonPatchError,
+  JsonKernelImpl,
+  VERSION,
+} from '@oxog/json';
 import * as plugins from '@oxog/json/plugins';
 
 // Core behaviour
 assert.deepEqual(json.parse('{"a":[1,2]}'), { a: [1, 2] });
 assert.equal(json.stringify({ b: 1, a: 2 }, { sortKeys: true }), '{"a":2,"b":1}');
 assert.equal(json.get({ users: [{ email: 'x' }] }, 'users[0].email'), 'x');
-assert.equal(VERSION, JSON.parse(await (await import('node:fs/promises')).readFile(new URL('./node_modules/@oxog/json/package.json', import.meta.url), 'utf8')).version);
+assert.equal(
+  VERSION,
+  JSON.parse(
+    await (
+      await import('node:fs/promises')
+    ).readFile(new URL('./node_modules/@oxog/json/package.json', import.meta.url), 'utf8')
+  ).version
+);
 
 // README: presets from the /plugins entry work spread and unspread
 const k = createJson();
@@ -20,8 +34,14 @@ assert.deepEqual(k2.patch({ a: 1 }, k2.diff({ a: 1 }, { a: 2, c: [3] })), { a: 2
 // Cross-entry identity: plugins and the main entry share one copy of the
 // kernel and the error classes (shared chunk, not two bundles).
 assert.ok(k instanceof JsonKernelImpl);
-assert.throws(() => k.parse('{bad'), (e) => e instanceof JsonParseError && e instanceof JsonError);
-assert.throws(() => k.patch({}, [{ op: 'remove', path: '/x' }]), (e) => e instanceof JsonPatchError);
+assert.throws(
+  () => k.parse('{bad'),
+  (e) => e instanceof JsonParseError && e instanceof JsonError
+);
+assert.throws(
+  () => k.patch({}, [{ op: 'remove', path: '/x' }]),
+  (e) => e instanceof JsonPatchError
+);
 assert.equal(plugins.parsePlugin, plugins.corePlugins[0]);
 
 // Prototype pollution guard

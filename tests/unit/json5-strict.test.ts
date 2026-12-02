@@ -119,7 +119,10 @@ describe('JSON5 plugin: escapes, errors and round-trips', () => {
     });
 
     it('round-trips escaped strings through parse5', () => {
-      const value = { 'not an identifier': 'x\b\f\n\r\t\v\0\\"\'y', list: [true, false, null, -Infinity] };
+      const value = {
+        'not an identifier': 'x\b\f\n\r\t\v\0\\"\'y',
+        list: [true, false, null, -Infinity],
+      };
       expect(json.parse5(json.stringify5(value))).toEqual(value);
       expect(json.parse5(json.stringify5(value, { indent: '\t', quote: "'" }))).toEqual(value);
     });

@@ -1,5 +1,20 @@
-import type { JsonKernel, JsonPlugin, JsonSchema, ValidationResult, ValidationError } from '../../types';
-import { isObject, isArray, isString, isNumber, isBoolean, isNull, hasOwn, deepEqual } from '../../utils';
+import type {
+  JsonKernel,
+  JsonPlugin,
+  JsonSchema,
+  ValidationResult,
+  ValidationError,
+} from '../../types';
+import {
+  isObject,
+  isArray,
+  isString,
+  isNumber,
+  isBoolean,
+  isNull,
+  hasOwn,
+  deepEqual,
+} from '../../utils';
 
 // Cache for compiled regex patterns
 const regexCache = new Map<string, RegExp>();
@@ -18,8 +33,10 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const HOSTNAME_REGEX = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
-const IPV4_REGEX = /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+const HOSTNAME_REGEX =
+  /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+const IPV4_REGEX =
+  /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
 const IPV6_SEGMENT_REGEX = /^[0-9a-fA-F]{1,4}$/;
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -77,8 +94,8 @@ const formatValidators: Record<string, (value: string) => boolean> = {
     }
   },
   hostname: (value) => HOSTNAME_REGEX.test(value) && value.length <= 253,
-  'ipv4': (value) => IPV4_REGEX.test(value),
-  'ipv6': isIPv6,
+  ipv4: (value) => IPV4_REGEX.test(value),
+  ipv6: isIPv6,
 };
 
 function getType(value: unknown): string {
@@ -110,7 +127,14 @@ function childPath(path: string, key: string | number): string {
 function canonical(value: unknown): string {
   if (isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   if (isObject(value)) {
-    return '{' + Object.keys(value).sort().map((k) => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
+    return (
+      '{' +
+      Object.keys(value)
+        .sort()
+        .map((k) => JSON.stringify(k) + ':' + canonical(value[k]))
+        .join(',') +
+      '}'
+    );
   }
   return JSON.stringify(value) ?? 'undefined';
 }
@@ -128,7 +152,7 @@ function resolveRef(ref: string, root: SchemaLike): SchemaLike | undefined {
       return undefined;
     }
   }
-  return isObject(current) || typeof current === 'boolean' ? (current) : undefined;
+  return isObject(current) || typeof current === 'boolean' ? current : undefined;
 }
 
 /** Number of decimal places of a finite number as written by String() ("1.5e-7" → 8). */
@@ -151,12 +175,16 @@ function isMultipleOf(value: number, divisor: number): boolean {
     const scale = 10 ** places;
     const scaled = value * scale;
     const rounded = Math.round(scaled);
-    if (Math.abs(scaled - rounded) > 4 * Number.EPSILON * Math.max(1, Math.abs(scaled))) return false;
+    if (Math.abs(scaled - rounded) > 4 * Number.EPSILON * Math.max(1, Math.abs(scaled)))
+      return false;
     return rounded % Math.round(divisor * scale) === 0;
   }
   const quotient = value / divisor;
   if (!Number.isFinite(quotient)) return false;
-  return Math.abs(quotient - Math.round(quotient)) <= 4 * Number.EPSILON * Math.max(1, Math.abs(quotient));
+  return (
+    Math.abs(quotient - Math.round(quotient)) <=
+    4 * Number.EPSILON * Math.max(1, Math.abs(quotient))
+  );
 }
 
 /** String length in Unicode code points, as JSON Schema defines it (a surrogate pair counts once). */
@@ -185,7 +213,11 @@ function validateAgainstSchema(
 
   if (schemaLike === true) return errors;
   if (schemaLike === false) {
-    errors.push({ path, message: 'No value is allowed here (schema is false)', keyword: 'false schema' });
+    errors.push({
+      path,
+      message: 'No value is allowed here (schema is false)',
+      keyword: 'false schema',
+    });
     return errors;
   }
   const schema = schemaLike;
@@ -203,17 +235,25 @@ function validateAgainstSchema(
       return errors;
     }
     if (ctx.refDepth >= MAX_REF_DEPTH) {
-      errors.push({ path, message: `$ref nesting exceeds ${MAX_REF_DEPTH}`, keyword: '$ref', params: { $ref: schema.$ref } });
+      errors.push({
+        path,
+        message: `$ref nesting exceeds ${MAX_REF_DEPTH}`,
+        keyword: '$ref',
+        params: { $ref: schema.$ref },
+      });
       return errors;
     }
     // Draft 4-7 semantics: siblings of $ref are ignored.
-    return validateAgainstSchema(data, target, path, { root: ctx.root, refDepth: ctx.refDepth + 1 });
+    return validateAgainstSchema(data, target, path, {
+      root: ctx.root,
+      refDepth: ctx.refDepth + 1,
+    });
   }
 
   if (schema.type !== undefined) {
     const actualType = getType(data);
     const expectedTypes = Array.isArray(schema.type) ? schema.type : [schema.type];
-    
+
     let typeMatch = false;
     for (const expected of expectedTypes) {
       if (expected === actualType) {
@@ -260,7 +300,8 @@ function validateAgainstSchema(
   }
 
   if (isString(data)) {
-    const length = schema.minLength !== undefined || schema.maxLength !== undefined ? codePointLength(data) : 0;
+    const length =
+      schema.minLength !== undefined || schema.maxLength !== undefined ? codePointLength(data) : 0;
     if (schema.minLength !== undefined && length < schema.minLength) {
       errors.push({
         path,
@@ -324,7 +365,8 @@ function validateAgainstSchema(
     }
 
     if (schema.exclusiveMinimum !== undefined) {
-      const min = typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum : schema.minimum;
+      const min =
+        typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum : schema.minimum;
       if (min !== undefined && data <= min) {
         errors.push({
           path,
@@ -336,7 +378,8 @@ function validateAgainstSchema(
     }
 
     if (schema.exclusiveMaximum !== undefined) {
-      const max = typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum : schema.maximum;
+      const max =
+        typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum : schema.maximum;
       if (max !== undefined && data >= max) {
         errors.push({
           path,
@@ -400,7 +443,9 @@ function validateAgainstSchema(
           if (i < tuple.length) {
             errors.push(...validateAgainstSchema(data[i], tuple[i]!, childPath(path, i), ctx));
           } else if (schema.additionalItems !== undefined) {
-            errors.push(...validateAgainstSchema(data[i], schema.additionalItems, childPath(path, i), ctx));
+            errors.push(
+              ...validateAgainstSchema(data[i], schema.additionalItems, childPath(path, i), ctx)
+            );
           }
         }
       } else {
@@ -464,7 +509,14 @@ function validateAgainstSchema(
     if (schema.properties !== undefined) {
       for (const key of Object.keys(data)) {
         if (hasOwn(schema.properties, key)) {
-          errors.push(...validateAgainstSchema(data[key], schema.properties[key] as SchemaLike, childPath(path, key), ctx));
+          errors.push(
+            ...validateAgainstSchema(
+              data[key],
+              schema.properties[key] as SchemaLike,
+              childPath(path, key),
+              ctx
+            )
+          );
         }
       }
     }
@@ -508,7 +560,7 @@ function validateAgainstSchema(
 
       for (const key of Object.keys(data)) {
         const isProp = schema.properties !== undefined && hasOwn(schema.properties, key);
-        const isPattern = patternKeys.some(p => getRegex(p).test(key));
+        const isPattern = patternKeys.some((p) => getRegex(p).test(key));
 
         // Check if this key is NOT in properties and NOT in patternProperties
         if (!isProp && !isPattern) {
@@ -520,7 +572,14 @@ function validateAgainstSchema(
               params: { additionalProperty: key },
             });
           } else if (isObject(schema.additionalProperties)) {
-            errors.push(...validateAgainstSchema(data[key], schema.additionalProperties, childPath(path, key), ctx));
+            errors.push(
+              ...validateAgainstSchema(
+                data[key],
+                schema.additionalProperties,
+                childPath(path, key),
+                ctx
+              )
+            );
           }
         }
       }
@@ -530,7 +589,9 @@ function validateAgainstSchema(
       for (const key of Object.keys(data)) {
         for (const [pattern, patternSchema] of Object.entries(schema.patternProperties)) {
           if (getRegex(pattern).test(key)) {
-            errors.push(...validateAgainstSchema(data[key], patternSchema, childPath(path, key), ctx));
+            errors.push(
+              ...validateAgainstSchema(data[key], patternSchema, childPath(path, key), ctx)
+            );
           }
         }
       }
@@ -650,13 +711,17 @@ export function createSchemaPlugin(): JsonPlugin {
        * // => { valid: false, errors: [{ path: '', message: 'Required property "age" is missing' }] }
        * ```
        */
-      kernel.register('validate', (data: unknown, schema: JsonSchema): ValidationResult => {
-        const errors = validateAgainstSchema(data, schema);
-        return {
-          valid: errors.length === 0,
-          errors,
-        };
-      }, 'schema');
+      kernel.register(
+        'validate',
+        (data: unknown, schema: JsonSchema): ValidationResult => {
+          const errors = validateAgainstSchema(data, schema);
+          return {
+            valid: errors.length === 0,
+            errors,
+          };
+        },
+        'schema'
+      );
 
       /** @example
        * ```ts
@@ -675,15 +740,19 @@ export function createSchemaPlugin(): JsonPlugin {
        * validator({ email: 'invalid' });          // => { valid: false, errors: [...] }
        * ```
        */
-      kernel.register('compile', (schema: JsonSchema): ((data: unknown) => ValidationResult) => {
-        return (data: unknown): ValidationResult => {
-          const errors = validateAgainstSchema(data, schema);
-          return {
-            valid: errors.length === 0,
-            errors,
+      kernel.register(
+        'compile',
+        (schema: JsonSchema): ((data: unknown) => ValidationResult) => {
+          return (data: unknown): ValidationResult => {
+            const errors = validateAgainstSchema(data, schema);
+            return {
+              valid: errors.length === 0,
+              errors,
+            };
           };
-        };
-      }, 'schema');
+        },
+        'schema'
+      );
 
       /** @example
        * ```ts
@@ -711,10 +780,14 @@ export function createSchemaPlugin(): JsonPlugin {
        * }
        * ```
        */
-      kernel.register('is', <T>(data: unknown, schema: JsonSchema): data is T => {
-        const errors = validateAgainstSchema(data, schema);
-        return errors.length === 0;
-      }, 'schema');
+      kernel.register(
+        'is',
+        <T>(data: unknown, schema: JsonSchema): data is T => {
+          const errors = validateAgainstSchema(data, schema);
+          return errors.length === 0;
+        },
+        'schema'
+      );
     },
   };
 }

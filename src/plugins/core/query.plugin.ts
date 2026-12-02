@@ -185,14 +185,18 @@ export function createQueryPlugin(): JsonPlugin {
        * // => 'Anonymous'
        * ```
        */
-      kernel.register('get', (...args: unknown[]): unknown => {
-        // `get(name)` is the kernel's method lookup, which this overload shadows
-        if (args.length === 1 && typeof args[0] === 'string') return kernel.get(args[0]);
-        const [obj, path, fallback] = args as [unknown, string, unknown];
-        const segments = getCachedSegments(path);
-        const result = getByPath(obj, segments);
-        return isUndefined(result) ? fallback : result;
-      }, 'query');
+      kernel.register(
+        'get',
+        (...args: unknown[]): unknown => {
+          // `get(name)` is the kernel's method lookup, which this overload shadows
+          if (args.length === 1 && typeof args[0] === 'string') return kernel.get(args[0]);
+          const [obj, path, fallback] = args as [unknown, string, unknown];
+          const segments = getCachedSegments(path);
+          const result = getByPath(obj, segments);
+          return isUndefined(result) ? fallback : result;
+        },
+        'query'
+      );
 
       /** @example
        * ```ts
@@ -211,10 +215,14 @@ export function createQueryPlugin(): JsonPlugin {
        * // => { a: { b: { c: 'value' } } }
        * ```
        */
-      kernel.register('set', (obj: unknown, path: string, value: unknown): unknown => {
-        const segments = getCachedSegments(path);
-        return setByPath(obj, segments, value);
-      }, 'query');
+      kernel.register(
+        'set',
+        (obj: unknown, path: string, value: unknown): unknown => {
+          const segments = getCachedSegments(path);
+          return setByPath(obj, segments, value);
+        },
+        'query'
+      );
 
       /** @example
        * ```ts
@@ -230,13 +238,17 @@ export function createQueryPlugin(): JsonPlugin {
        * // => true
        * ```
        */
-      kernel.register('has', (...args: unknown[]): boolean => {
-        // `has(name)` is the kernel's method lookup, which this overload shadows
-        if (args.length === 1 && typeof args[0] === 'string') return kernel.has(args[0]);
-        const [obj, path] = args as [unknown, string];
-        const segments = getCachedSegments(path);
-        return hasByPath(obj, segments);
-      }, 'query');
+      kernel.register(
+        'has',
+        (...args: unknown[]): boolean => {
+          // `has(name)` is the kernel's method lookup, which this overload shadows
+          if (args.length === 1 && typeof args[0] === 'string') return kernel.has(args[0]);
+          const [obj, path] = args as [unknown, string];
+          const segments = getCachedSegments(path);
+          return hasByPath(obj, segments);
+        },
+        'query'
+      );
 
       /** @example
        * ```ts
@@ -249,10 +261,14 @@ export function createQueryPlugin(): JsonPlugin {
        * // => { items: [1, 3] }
        * ```
        */
-      kernel.register('remove', (obj: unknown, path: string): unknown => {
-        const segments = getCachedSegments(path);
-        return removeByPath(obj, segments);
-      }, 'query');
+      kernel.register(
+        'remove',
+        (obj: unknown, path: string): unknown => {
+          const segments = getCachedSegments(path);
+          return removeByPath(obj, segments);
+        },
+        'query'
+      );
 
       /** @example
        * ```ts
@@ -265,9 +281,13 @@ export function createQueryPlugin(): JsonPlugin {
        * // => ['items', 'items[0]', 'items[0].id', 'items[1]', 'items[1].id']
        * ```
        */
-      kernel.register('paths', (obj: unknown): string[] => {
-        return collectPaths(obj);
-      }, 'query');
+      kernel.register(
+        'paths',
+        (obj: unknown): string[] => {
+          return collectPaths(obj);
+        },
+        'query'
+      );
     },
   };
 }

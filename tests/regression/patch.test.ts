@@ -23,10 +23,31 @@ describe('JSON Pointer (RFC 6901)', () => {
   });
 
   it('resolves the RFC 6901 example document', () => {
-    const doc = { foo: ['bar', 'baz'], '': 0, 'a/b': 1, 'c%d': 2, 'e^f': 3, 'g|h': 4, 'i\\j': 5, 'k"l': 6, ' ': 7, 'm~n': 8 };
+    const doc = {
+      foo: ['bar', 'baz'],
+      '': 0,
+      'a/b': 1,
+      'c%d': 2,
+      'e^f': 3,
+      'g|h': 4,
+      'i\\j': 5,
+      'k"l': 6,
+      ' ': 7,
+      'm~n': 8,
+    };
     const cases: Array<[string, unknown]> = [
-      ['', doc], ['/foo', ['bar', 'baz']], ['/foo/0', 'bar'], ['/', 0], ['/a~1b', 1], ['/c%d', 2],
-      ['/e^f', 3], ['/g|h', 4], ['/i\\j', 5], ['/k"l', 6], ['/ ', 7], ['/m~0n', 8],
+      ['', doc],
+      ['/foo', ['bar', 'baz']],
+      ['/foo/0', 'bar'],
+      ['/', 0],
+      ['/a~1b', 1],
+      ['/c%d', 2],
+      ['/e^f', 3],
+      ['/g|h', 4],
+      ['/i\\j', 5],
+      ['/k"l', 6],
+      ['/ ', 7],
+      ['/m~0n', 8],
     ];
     for (const [pointer, expected] of cases) {
       expect(patch(doc, [{ op: 'test', path: pointer, value: expected }])).toEqual(doc);
@@ -36,28 +57,55 @@ describe('JSON Pointer (RFC 6901)', () => {
 
 describe('JSON Patch (RFC 6902)', () => {
   it('RFC appendix examples', () => {
-    expect(patch({ foo: 'bar' }, [{ op: 'add', path: '/baz', value: 'qux' }])).toEqual({ foo: 'bar', baz: 'qux' });
-    expect(patch({ foo: ['bar', 'baz'] }, [{ op: 'add', path: '/foo/1', value: 'qux' }])).toEqual({ foo: ['bar', 'qux', 'baz'] });
-    expect(patch({ foo: ['bar'] }, [{ op: 'add', path: '/foo/-', value: ['abc', 'def'] }])).toEqual({ foo: ['bar', ['abc', 'def']] });
-    expect(patch({ foo: { bar: 'baz', waldo: 'fred' }, qux: { corge: 'grault' } }, [{ op: 'move', from: '/foo/waldo', path: '/qux/thud' }]))
-      .toEqual({ foo: { bar: 'baz' }, qux: { corge: 'grault', thud: 'fred' } });
-    expect(patch({ foo: ['all', 'grass', 'cows', 'eat'] }, [{ op: 'move', from: '/foo/1', path: '/foo/3' }]))
-      .toEqual({ foo: ['all', 'cows', 'eat', 'grass'] });
-    expect(patch({ '/': 9, '~1': 10 }, [{ op: 'test', path: '/~01', value: 10 }])).toEqual({ '/': 9, '~1': 10 });
-    expect(() => patch({ '/': 9, '~1': 10 }, [{ op: 'test', path: '/~01', value: '10' }])).toThrow(JsonPatchError);
-    expect(patch({ foo: 'bar' }, [{ op: 'add', path: '/child', value: { grandchild: {} } }])).toEqual({ foo: 'bar', child: { grandchild: {} } });
+    expect(patch({ foo: 'bar' }, [{ op: 'add', path: '/baz', value: 'qux' }])).toEqual({
+      foo: 'bar',
+      baz: 'qux',
+    });
+    expect(patch({ foo: ['bar', 'baz'] }, [{ op: 'add', path: '/foo/1', value: 'qux' }])).toEqual({
+      foo: ['bar', 'qux', 'baz'],
+    });
+    expect(patch({ foo: ['bar'] }, [{ op: 'add', path: '/foo/-', value: ['abc', 'def'] }])).toEqual(
+      { foo: ['bar', ['abc', 'def']] }
+    );
+    expect(
+      patch({ foo: { bar: 'baz', waldo: 'fred' }, qux: { corge: 'grault' } }, [
+        { op: 'move', from: '/foo/waldo', path: '/qux/thud' },
+      ])
+    ).toEqual({ foo: { bar: 'baz' }, qux: { corge: 'grault', thud: 'fred' } });
+    expect(
+      patch({ foo: ['all', 'grass', 'cows', 'eat'] }, [
+        { op: 'move', from: '/foo/1', path: '/foo/3' },
+      ])
+    ).toEqual({ foo: ['all', 'cows', 'eat', 'grass'] });
+    expect(patch({ '/': 9, '~1': 10 }, [{ op: 'test', path: '/~01', value: 10 }])).toEqual({
+      '/': 9,
+      '~1': 10,
+    });
+    expect(() => patch({ '/': 9, '~1': 10 }, [{ op: 'test', path: '/~01', value: '10' }])).toThrow(
+      JsonPatchError
+    );
+    expect(
+      patch({ foo: 'bar' }, [{ op: 'add', path: '/child', value: { grandchild: {} } }])
+    ).toEqual({ foo: 'bar', child: { grandchild: {} } });
   });
 
   it('test compares structurally (objects, arrays, key order)', () => {
     const doc = { a: { b: [1, { c: 2 }], d: null } };
-    expect(patch(doc, [{ op: 'test', path: '/a', value: { d: null, b: [1, { c: 2 }] } }])).toEqual(doc);
+    expect(patch(doc, [{ op: 'test', path: '/a', value: { d: null, b: [1, { c: 2 }] } }])).toEqual(
+      doc
+    );
     expect(() => patch(doc, [{ op: 'test', path: '/a/b', value: [1] }])).toThrow(JsonPatchError);
-    expect(() => patch(doc, [{ op: 'test', path: '/missing', value: null }])).toThrow(JsonPatchError);
+    expect(() => patch(doc, [{ op: 'test', path: '/missing', value: null }])).toThrow(
+      JsonPatchError
+    );
   });
 
   it('errors are JsonPatchError with the failing operation index', () => {
     try {
-      patch({ a: 1 }, [{ op: 'test', path: '/a', value: 1 }, { op: 'replace', path: '/zzz', value: 1 }]);
+      patch({ a: 1 }, [
+        { op: 'test', path: '/a', value: 1 },
+        { op: 'replace', path: '/zzz', value: 1 },
+      ]);
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(JsonPatchError);
@@ -69,20 +117,20 @@ describe('JSON Patch (RFC 6902)', () => {
   it('rejects invalid targets instead of corrupting the document', () => {
     const doc = { a: { b: 1 }, arr: [1, 2] };
     const invalid = [
-      { op: 'add', path: '/x/y', value: 5 },           // missing parent (used to replace the whole doc)
-      { op: 'move', from: '/a', path: '/a/c' },         // move into own child (used to drop data)
-      { op: 'remove', path: '/arr/foo' },               // non-numeric index (used to remove arr[0])
+      { op: 'add', path: '/x/y', value: 5 }, // missing parent (used to replace the whole doc)
+      { op: 'move', from: '/a', path: '/a/c' }, // move into own child (used to drop data)
+      { op: 'remove', path: '/arr/foo' }, // non-numeric index (used to remove arr[0])
       { op: 'remove', path: '/arr/-' },
       { op: 'remove', path: '/arr/01' },
-      { op: 'add', path: '/arr/5', value: 0 },          // index > length
+      { op: 'add', path: '/arr/5', value: 0 }, // index > length
       { op: 'replace', path: '/arr/2', value: 0 },
       { op: 'replace', path: '/missing', value: 0 },
       { op: 'remove', path: '/missing' },
       { op: 'copy', from: '/missing', path: '/b' },
-      { op: 'add', path: '/a/b/c', value: 1 },          // parent is a number
+      { op: 'add', path: '/a/b/c', value: 1 }, // parent is a number
       { op: 'nope', path: '/a' },
-      { op: 'add', path: '/b' },                        // missing value
-      { op: 'move', path: '/b' },                       // missing from
+      { op: 'add', path: '/b' }, // missing value
+      { op: 'move', path: '/b' }, // missing from
     ];
     for (const op of invalid) {
       expect(() => patch(doc, [op]), JSON.stringify(op)).toThrow(JsonPatchError);
@@ -98,7 +146,7 @@ describe('JSON Patch (RFC 6902)', () => {
         { op: 'remove', path: '/a/0' },
         { op: 'add', path: '/o/y', value: 2 },
         { op: 'test', path: '/o/x', value: 999 },
-      ]),
+      ])
     ).toThrow(JsonPatchError);
     expect(doc).toEqual(snapshot);
     const value = { deep: { v: 1 } };
@@ -108,8 +156,12 @@ describe('JSON Patch (RFC 6902)', () => {
   });
 
   it('copy and move into arrays insert (add semantics)', () => {
-    expect(patch({ arr: [1, 2] }, [{ op: 'copy', from: '/arr/0', path: '/arr/1' }])).toEqual({ arr: [1, 1, 2] });
-    expect(patch({ arr: [1, 2], v: 9 }, [{ op: 'move', from: '/v', path: '/arr/-' }])).toEqual({ arr: [1, 2, 9] });
+    expect(patch({ arr: [1, 2] }, [{ op: 'copy', from: '/arr/0', path: '/arr/1' }])).toEqual({
+      arr: [1, 1, 2],
+    });
+    expect(patch({ arr: [1, 2], v: 9 }, [{ op: 'move', from: '/v', path: '/arr/-' }])).toEqual({
+      arr: [1, 2, 9],
+    });
     expect(patch({ a: 1 }, [{ op: 'move', from: '/a', path: '/a' }])).toEqual({ a: 1 });
   });
 
@@ -129,7 +181,7 @@ describe('JSON Patch (RFC 6902)', () => {
 
 // Deterministic PRNG for property tests
 function makeRandom(seed: number) {
-  return () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  return () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 }
 const KEYS = ['a', 'b', 'c/d', 'e~f', '~0', '__proto__', 'constructor', 'toString', '', '-', '0'];
 function genValue(rnd: () => number, depth = 0): unknown {
@@ -139,7 +191,12 @@ function genValue(rnd: () => number, depth = 0): unknown {
   const o: Record<string, unknown> = {};
   for (const k of KEYS) {
     if (rnd() < 0.35) {
-      Object.defineProperty(o, k, { value: genValue(rnd, depth + 1), enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(o, k, {
+        value: genValue(rnd, depth + 1),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
   }
   return o;
@@ -159,9 +216,13 @@ describe('diff/patch properties', () => {
 
   it('diff never uses inherited members and emits RFC root pointers', () => {
     expect(json.diff({ toString: 1 }, {})).toEqual([{ op: 'remove', path: '/toString' }]);
-    expect(json.diff({}, { constructor: 1 })).toEqual([{ op: 'add', path: '/constructor', value: 1 }]);
+    expect(json.diff({}, { constructor: 1 })).toEqual([
+      { op: 'add', path: '/constructor', value: 1 },
+    ]);
     expect(json.diff(1, 2)).toEqual([{ op: 'replace', path: '', value: 2 }]);
-    expect(json.diff({ 'a/b': 1 }, { 'a/b': 2 })).toEqual([{ op: 'replace', path: '/a~1b', value: 2 }]);
+    expect(json.diff({ 'a/b': 1 }, { 'a/b': 2 })).toEqual([
+      { op: 'replace', path: '/a~1b', value: 2 },
+    ]);
   });
 
   it('reversePatch(ops, a) applied to patch(a, ops) restores a', () => {

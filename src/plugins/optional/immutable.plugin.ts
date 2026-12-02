@@ -1,9 +1,9 @@
-import type { JsonKernel, JsonPlugin, PathSegment } from "../../types";
-import { isObject, isArray, deepClone, hasOwn, setOwn } from "../../utils";
-import { parsePath } from "../../utils/path-parser";
+import type { JsonKernel, JsonPlugin, PathSegment } from '../../types';
+import { isObject, isArray, deepClone, hasOwn, setOwn } from '../../utils';
+import { parsePath } from '../../utils/path-parser';
 
 function deepFreeze<T>(obj: T): T {
-  if (obj === null || typeof obj !== "object") {
+  if (obj === null || typeof obj !== 'object') {
     return obj;
   }
 
@@ -23,31 +23,21 @@ function deepFreeze<T>(obj: T): T {
 }
 
 function isFrozen(obj: unknown): boolean {
-  if (obj === null || typeof obj !== "object") {
+  if (obj === null || typeof obj !== 'object') {
     return true;
   }
   return Object.isFrozen(obj);
 }
 
-function immutableSetByPath(
-  value: unknown,
-  segments: PathSegment[],
-  newValue: unknown,
-): unknown {
+function immutableSetByPath(value: unknown, segments: PathSegment[], newValue: unknown): unknown {
   if (segments.length === 0) {
     return newValue;
   }
 
   const [segment, ...rest] = segments;
   const isNumeric =
-    typeof segment === "number" ||
-    (typeof segment === "string" && /^\d+$/.test(segment));
-  const index =
-    typeof segment === "number"
-      ? segment
-      : isNumeric
-        ? parseInt(segment, 10)
-        : -1;
+    typeof segment === 'number' || (typeof segment === 'string' && /^\d+$/.test(segment));
+  const index = typeof segment === 'number' ? segment : isNumeric ? parseInt(segment, 10) : -1;
 
   // Numeric segments index arrays (or create one when nothing exists yet);
   // on an existing object they stay ordinary object keys.
@@ -78,7 +68,7 @@ function immutableSetByPath(
       key,
       rest.length === 0
         ? newValue
-        : immutableSetByPath(hasOwn(obj, key) ? obj[key] : undefined, rest, newValue),
+        : immutableSetByPath(hasOwn(obj, key) ? obj[key] : undefined, rest, newValue)
     );
     return Object.freeze(obj);
   }
@@ -86,10 +76,7 @@ function immutableSetByPath(
   return value;
 }
 
-function immutableRemoveByPath(
-  value: unknown,
-  segments: PathSegment[],
-): unknown {
+function immutableRemoveByPath(value: unknown, segments: PathSegment[]): unknown {
   if (segments.length === 0) {
     return undefined;
   }
@@ -98,8 +85,7 @@ function immutableRemoveByPath(
 
   if (rest.length === 0) {
     if (isArray(value)) {
-      const index =
-        typeof segment === "number" ? segment : parseInt(segment as string, 10);
+      const index = typeof segment === 'number' ? segment : parseInt(segment as string, 10);
       if (!isNaN(index) && index >= 0 && index < value.length) {
         const arr = [...value.slice(0, index), ...value.slice(index + 1)];
         return Object.freeze(arr);
@@ -121,8 +107,7 @@ function immutableRemoveByPath(
   }
 
   if (isArray(value)) {
-    const index =
-      typeof segment === "number" ? segment : parseInt(segment as string, 10);
+    const index = typeof segment === 'number' ? segment : parseInt(segment as string, 10);
     if (!isNaN(index) && index >= 0 && index < value.length) {
       const arr = [...value];
       arr[index] = immutableRemoveByPath(arr[index], rest);
@@ -145,39 +130,51 @@ function immutableRemoveByPath(
 
 export function createImmutablePlugin(): JsonPlugin {
   return {
-    name: "immutable",
-    version: "1.0.0",
+    name: 'immutable',
+    version: '1.0.0',
 
     install(kernel: JsonKernel) {
-      kernel.register("freeze", <T>(obj: T): T => {
-        return deepFreeze(obj);
-      }, 'immutable');
+      kernel.register(
+        'freeze',
+        <T>(obj: T): T => {
+          return deepFreeze(obj);
+        },
+        'immutable'
+      );
 
       kernel.register(
-        "immutableSet",
+        'immutableSet',
         (obj: unknown, path: string, value: unknown): unknown => {
           const segments = parsePath(path);
           return immutableSetByPath(obj, segments, value);
         },
-        'immutable',
+        'immutable'
       );
 
       kernel.register(
-        "immutableRemove",
+        'immutableRemove',
         (obj: unknown, path: string): unknown => {
           const segments = parsePath(path);
           return immutableRemoveByPath(obj, segments);
         },
-        'immutable',
+        'immutable'
       );
 
-      kernel.register("clone", <T>(obj: T): T => {
-        return deepClone(obj);
-      }, 'immutable');
+      kernel.register(
+        'clone',
+        <T>(obj: T): T => {
+          return deepClone(obj);
+        },
+        'immutable'
+      );
 
-      kernel.register("isFrozen", (obj: unknown): boolean => {
-        return isFrozen(obj);
-      }, 'immutable');
+      kernel.register(
+        'isFrozen',
+        (obj: unknown): boolean => {
+          return isFrozen(obj);
+        },
+        'immutable'
+      );
     },
   };
 }

@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { createJson } from '../../src/kernel';
-import { createPreset, createCustomPreset, corePlugins, optionalPlugins, preset } from '../../src/plugins';
+import {
+  createPreset,
+  createCustomPreset,
+  corePlugins,
+  optionalPlugins,
+  preset,
+} from '../../src/plugins';
 import { parsePlugin, stringifyPlugin, queryPlugin } from '../../src/plugins/core';
 import { transformPlugin } from '../../src/plugins/optional/transform.plugin';
 import { repairPlugin } from '../../src/plugins/optional/repair.plugin';
@@ -33,7 +39,10 @@ describe('plugins/index', () => {
       json.use(transformPlugin);
 
       // mapValues on primitive should call fn with empty key
-      const result = json.mapValues(42, (v: unknown, k: string) => { expect(k).toBe(''); return typeof v === 'number' ? v * 2 : v; });
+      const result = json.mapValues(42, (v: unknown, k: string) => {
+        expect(k).toBe('');
+        return typeof v === 'number' ? v * 2 : v;
+      });
       expect(result).toBe(84);
     });
 

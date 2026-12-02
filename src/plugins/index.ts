@@ -33,7 +33,7 @@ export const optionalPlugins: JsonPlugin[] = [
 
 export function createPreset(plugins: JsonPlugin[]): JsonPlugin {
   return {
-    name: `preset-${plugins.map(p => p.name).join('-')}`,
+    name: `preset-${plugins.map((p) => p.name).join('-')}`,
     version: '1.0.0',
     install(kernel: JsonKernel) {
       const impl = kernel as unknown as JsonKernelImpl;

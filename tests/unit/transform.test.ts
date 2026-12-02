@@ -19,29 +19,17 @@ describe('transform plugin', () => {
     });
 
     it('should deep merge objects with deep option', () => {
-      const result = json.merge(
-        { user: { name: 'John' } },
-        { user: { age: 30 } },
-        { deep: true }
-      );
+      const result = json.merge({ user: { name: 'John' } }, { user: { age: 30 } }, { deep: true });
       expect(result).toEqual({ user: { name: 'John', age: 30 } });
     });
 
     it('should shallow merge without deep option', () => {
-      const result = json.merge(
-        { user: { name: 'John' } },
-        { user: { age: 30 } },
-        { deep: false }
-      );
+      const result = json.merge({ user: { name: 'John' } }, { user: { age: 30 } }, { deep: false });
       expect(result).toEqual({ user: { age: 30 } });
     });
 
     it('should merge arrays with concat option', () => {
-      const result = json.merge(
-        { items: [1] },
-        { items: [2] },
-        { arrayMerge: 'concat' }
-      );
+      const result = json.merge({ items: [1] }, { items: [2] }, { arrayMerge: 'concat' });
       // arrayMerge applies to nested arrays (it used to be silently ignored)
       expect(result).toEqual({ items: [1, 2] });
     });
@@ -70,7 +58,7 @@ describe('transform plugin', () => {
 
     it('should flatten with custom separator', () => {
       const result = json.flatten({ a: { b: { c: 1 } } }, { separator: '_' });
-      expect(result).toEqual({ 'a_b_c': 1 });
+      expect(result).toEqual({ a_b_c: 1 });
     });
 
     it('should flatten arrays', () => {
@@ -91,12 +79,12 @@ describe('transform plugin', () => {
     });
 
     it('should unflatten with custom separator', () => {
-      const result = json.unflatten({ 'a_b_c': 1 }, '_');
+      const result = json.unflatten({ a_b_c: 1 }, '_');
       expect(result).toEqual({ a: { b: { c: 1 } } });
     });
 
     it('should handle mixed keys', () => {
-      const result = json.unflatten({ 'a.b': 1, 'a.c': 2, 'd': 3 });
+      const result = json.unflatten({ 'a.b': 1, 'a.c': 2, d: 3 });
       expect(result).toEqual({ a: { b: 1, c: 2 }, d: 3 });
     });
   });
@@ -108,7 +96,10 @@ describe('transform plugin', () => {
     });
 
     it('should pick multiple keys', () => {
-      const result = json.pick({ name: 'John', age: 30, email: 'john@example.com' }, ['name', 'email']);
+      const result = json.pick({ name: 'John', age: 30, email: 'john@example.com' }, [
+        'name',
+        'email',
+      ]);
       expect(result).toEqual({ name: 'John', email: 'john@example.com' });
     });
 
@@ -159,8 +150,14 @@ describe('transform plugin', () => {
     });
 
     it('should sort arrays recursively', () => {
-      const result = json.sortKeys([{ z: 1, a: 2 }, { m: 3, b: 4 }]);
-      expect(result).toEqual([{ a: 2, z: 1 }, { b: 4, m: 3 }]);
+      const result = json.sortKeys([
+        { z: 1, a: 2 },
+        { m: 3, b: 4 },
+      ]);
+      expect(result).toEqual([
+        { a: 2, z: 1 },
+        { b: 4, m: 3 },
+      ]);
     });
 
     it('should return primitives as is', () => {
@@ -171,12 +168,14 @@ describe('transform plugin', () => {
 
   describe('mapValues', () => {
     it('should map object values', () => {
-      const result = json.mapValues({ a: 1, b: 2, c: 3 }, (v) => typeof v === 'number' ? v * 2 : v);
+      const result = json.mapValues({ a: 1, b: 2, c: 3 }, (v) =>
+        typeof v === 'number' ? v * 2 : v
+      );
       expect(result).toEqual({ a: 2, b: 4, c: 6 });
     });
 
     it('should handle nested objects', () => {
-      const result = json.mapValues({ a: { b: 1 } }, (v) => typeof v === 'number' ? v + 1 : v);
+      const result = json.mapValues({ a: { b: 1 } }, (v) => (typeof v === 'number' ? v + 1 : v));
       expect(result).toEqual({ a: { b: 2 } });
     });
 
@@ -198,7 +197,10 @@ describe('transform plugin', () => {
     });
 
     it('should filter nested objects', () => {
-      const result = json.filterValues({ a: { b: 1, c: 2, d: 3 } }, (v) => typeof v === 'number' && v > 1);
+      const result = json.filterValues(
+        { a: { b: 1, c: 2, d: 3 } },
+        (v) => typeof v === 'number' && v > 1
+      );
       expect(result).toEqual({ a: { c: 2, d: 3 } });
     });
 

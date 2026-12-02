@@ -14,15 +14,59 @@ json.use(parsePlugin, stringifyPlugin);
 
 // Inline subset of the JSONTestSuite (nst/JSONTestSuite) edge cases.
 const ACCEPT = [
-  '[]', '{}', '[1e400]', '[-0]', '[0.5e-10]', '9007199254740993', '-9007199254740993',
-  '123456789012345678901234567890', '[1E+2]', '["\\ud800"]', '["\\udc00\\ud800"]',
-  '["\\ud83d\\ude00"]', '{"a":1,"a":2}', ' \t\r\n[1]\n', '"\\u0000"', '"\\/"', '[[[[[]]]]]',
-  '{"__proto__":1}', '{"constructor":{"prototype":{"x":1}}}', '"  "', '[true,false,null]',
+  '[]',
+  '{}',
+  '[1e400]',
+  '[-0]',
+  '[0.5e-10]',
+  '9007199254740993',
+  '-9007199254740993',
+  '123456789012345678901234567890',
+  '[1E+2]',
+  '["\\ud800"]',
+  '["\\udc00\\ud800"]',
+  '["\\ud83d\\ude00"]',
+  '{"a":1,"a":2}',
+  ' \t\r\n[1]\n',
+  '"\\u0000"',
+  '"\\/"',
+  '[[[[[]]]]]',
+  '{"__proto__":1}',
+  '{"constructor":{"prototype":{"x":1}}}',
+  '"  "',
+  '[true,false,null]',
 ];
 const REJECT = [
-  '', ' ', '[', '[1,]', '{"a":1,}', '[01]', '[1.]', '[.5]', '[+1]', '[1e]', '[-]', '[NaN]',
-  '[Infinity]', "['a']", '{a:1}', '"\\x41"', '"\\u12"', '"a\nb"', '"a\tb"', '"\u0001"', '[1] x',
-  '{"a" 1}', '[1 2]', 'tru', 'nul', '[1]]', '"abc', '/* c */ 1', ' 1', '[0x10]',
+  '',
+  ' ',
+  '[',
+  '[1,]',
+  '{"a":1,}',
+  '[01]',
+  '[1.]',
+  '[.5]',
+  '[+1]',
+  '[1e]',
+  '[-]',
+  '[NaN]',
+  '[Infinity]',
+  "['a']",
+  '{a:1}',
+  '"\\x41"',
+  '"\\u12"',
+  '"a\nb"',
+  '"a\tb"',
+  '"\u0001"',
+  '[1] x',
+  '{"a" 1}',
+  '[1 2]',
+  'tru',
+  'nul',
+  '[1]]',
+  '"abc',
+  '/* c */ 1',
+  ' 1',
+  '[0x10]',
 ];
 
 describe('parse matches JSON.parse on edge cases', () => {
@@ -99,7 +143,7 @@ describe('stringify', () => {
   it('serializes shared (non-circular) references', () => {
     const shared = { x: 1 };
     expect(json.stringify({ p: shared, q: [shared, shared] })).toBe(
-      '{"p":{"x":1},"q":[{"x":1},{"x":1}]}',
+      '{"p":{"x":1},"q":[{"x":1},{"x":1}]}'
     );
   });
 
@@ -159,7 +203,7 @@ describe('stringify', () => {
 
   it('matches JSON.stringify for random JSON values (indent 0 and 2)', () => {
     let seed = 42;
-    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     const strings = ['', 'a', 'é', '\n', '"', '\\', '\ud800', '😀', ' '];
     const gen = (depth: number): unknown => {
       const r = rnd();

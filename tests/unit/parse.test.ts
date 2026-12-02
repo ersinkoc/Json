@@ -48,7 +48,10 @@ describe('parse', () => {
     });
 
     it('should parse nested array', () => {
-      expect(json.parse('[[1,2],[3,4]]')).toEqual([[1, 2], [3, 4]]);
+      expect(json.parse('[[1,2],[3,4]]')).toEqual([
+        [1, 2],
+        [3, 4],
+      ]);
     });
 
     it('should parse mixed structure', () => {
@@ -204,7 +207,12 @@ describe('reviver', () => {
       },
     });
 
-    expect(result).toEqual({ arr: [[2, 4], [6, 8]] });
+    expect(result).toEqual({
+      arr: [
+        [2, 4],
+        [6, 8],
+      ],
+    });
   });
 
   it('should apply reviver with root key', () => {

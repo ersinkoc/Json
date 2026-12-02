@@ -85,8 +85,8 @@ describe('Plugin System Integration', () => {
     });
 
     it('should work with merge and query operations', () => {
-      const obj1 = { a:1, b: 2 };
-      const obj2 = { b:3, c: 4 };
+      const obj1 = { a: 1, b: 2 };
+      const obj2 = { b: 3, c: 4 };
 
       const merged = (json as any).merge(obj1, obj2);
       expect(merged).toEqual({ a: 1, b: 3, c: 4 });
@@ -136,7 +136,7 @@ describe('Plugin System Integration', () => {
     });
 
     it('should reverse patches', () => {
-      const original = { a:1, b: 2 };
+      const original = { a: 1, b: 2 };
       const patches = [
         { op: 'replace', path: '/a', value: 10 },
         { op: 'remove', path: '/b' },
@@ -195,14 +195,16 @@ describe('Plugin System Integration', () => {
 
       const data: unknown = { name: 'John', age: 30 };
 
-      if (json.is<User>(data, {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          age: { type: 'number' },
-        },
-        required: ['name', 'age'],
-      })) {
+      if (
+        json.is<User>(data, {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            age: { type: 'number' },
+          },
+          required: ['name', 'age'],
+        })
+      ) {
         // TypeScript knows data is User here
         expect(data.name.toUpperCase()).toBe('JOHN');
       }

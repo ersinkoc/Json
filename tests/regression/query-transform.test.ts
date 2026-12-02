@@ -19,7 +19,9 @@ function timed<T>(fn: () => T, maxMs: number): T {
 describe('get/set/has/remove/paths', () => {
   it('set keeps numeric-looking keys on existing objects', () => {
     expect(json.set({ ids: { 1: 'x' } }, 'ids.2', 'y')).toEqual({ ids: { 1: 'x', 2: 'y' } });
-    expect(json.immutableSet({ ids: { 1: 'x' } }, 'ids.2', 'y')).toEqual({ ids: { 1: 'x', 2: 'y' } });
+    expect(json.immutableSet({ ids: { 1: 'x' } }, 'ids.2', 'y')).toEqual({
+      ids: { 1: 'x', 2: 'y' },
+    });
     // Missing containers are still created as arrays for numeric segments.
     expect(json.set({}, 'items[1]', 'b')).toEqual({ items: [undefined, 'b'] });
   });
@@ -42,7 +44,12 @@ describe('get/set/has/remove/paths', () => {
   });
 
   it('paths() output always resolves back with get()', () => {
-    const obj = { 'a.b': { 'x"y': 1, 'p\\q': [true] }, 'a-b': 2, '0': { '[x]': 3 }, plain: { ok: 4 } };
+    const obj = {
+      'a.b': { 'x"y': 1, 'p\\q': [true] },
+      'a-b': 2,
+      '0': { '[x]': 3 },
+      plain: { ok: 4 },
+    };
     const paths = json.paths(obj);
     for (const path of paths) {
       expect(json.has(obj, path), path).toBe(true);
@@ -123,28 +130,60 @@ describe('JSONPath', () => {
   });
 
   it('throws JsonPathError for unsupported or malformed syntax', () => {
-    for (const expr of ['$.a-b', '$[', '$["a"', '$[?(@.a && @.b)]', '$[?(@.a == )]', '$.[1', '$[1:2:-1]', '$[?(@.a == unquoted)]']) {
+    for (const expr of [
+      '$.a-b',
+      '$[',
+      '$["a"',
+      '$[?(@.a && @.b)]',
+      '$[?(@.a == )]',
+      '$.[1',
+      '$[1:2:-1]',
+      '$[?(@.a == unquoted)]',
+    ]) {
       expect(() => json.query({}, expr), expr).toThrow(JsonPathError);
     }
   });
 
   it('adversarial expressions finish quickly (no ReDoS / deep recursion)', () => {
     timed(() => json.query({}, '$' + '.a'.repeat(100_000)), 2000);
-    timed(() => expect(() => json.query([], `$[?(@.a ${' '.repeat(50_000)}== ${'1'.repeat(10)}${' '.repeat(50_000)}x)]`)).toThrow(), 2000);
-    timed(() => expect(() => json.query([], '$[?(@' + '.a'.repeat(50_000) + ' ==)]')).toThrow(JsonPathError), 2000);
+    timed(
+      () =>
+        expect(() =>
+          json.query(
+            [],
+            `$[?(@.a ${' '.repeat(50_000)}== ${'1'.repeat(10)}${' '.repeat(50_000)}x)]`
+          )
+        ).toThrow(),
+      2000
+    );
+    timed(
+      () =>
+        expect(() => json.query([], '$[?(@' + '.a'.repeat(50_000) + ' ==)]')).toThrow(
+          JsonPathError
+        ),
+      2000
+    );
     // Deep data with a descendant query: iterative traversal, no stack overflow.
     let deep: Record<string, unknown> = { leaf: 1 };
     for (let i = 0; i < 20_000; i++) deep = { n: deep };
     expect(timed(() => json.query(deep, '$..leaf'), 2000)).toEqual([1]);
     const wide = { items: Array.from({ length: 50_000 }, (_, i) => ({ v: i })) };
-    expect(timed(() => json.query(wide, '$.items[?(@.v >= 49998)].v'), 2000)).toEqual([49998, 49999]);
+    expect(timed(() => json.query(wide, '$.items[?(@.v >= 49998)].v'), 2000)).toEqual([
+      49998, 49999,
+    ]);
   });
 });
 
 describe('transform', () => {
   it('unflatten(flatten(x)) restores arrays and empty objects/arrays', () => {
     const value = { list: [1, { n: 2 }], empty: {}, none: [], deep: { m: [[3], []] } };
-    expect(json.flatten(value)).toMatchObject({ 'list[0]': 1, 'list[1].n': 2, empty: {}, none: [], 'deep.m[0][0]': 3 });
+    expect(json.flatten(value)).toMatchObject({
+      'list[0]': 1,
+      'list[1].n': 2,
+      empty: {},
+      none: [],
+      'deep.m[0][0]': 3,
+    });
     expect(json.unflatten(json.flatten(value))).toEqual(value);
     expect(json.unflatten(json.flatten([1, [2]]))).toEqual([1, [2]]);
     // dotted keys still unflatten to objects, numeric names included
@@ -152,8 +191,12 @@ describe('transform', () => {
   });
 
   it('arrayMerge works for nested arrays (it used to be ignored)', () => {
-    expect(json.merge({ items: [1] }, { items: [2] }, { arrayMerge: 'concat' })).toEqual({ items: [1, 2] });
-    expect(json.merge({ a: [{ x: 1 }, 2] }, { a: [{ y: 1 }] }, { arrayMerge: 'merge' })).toEqual({ a: [{ x: 1, y: 1 }, 2] });
+    expect(json.merge({ items: [1] }, { items: [2] }, { arrayMerge: 'concat' })).toEqual({
+      items: [1, 2],
+    });
+    expect(json.merge({ a: [{ x: 1 }, 2] }, { a: [{ y: 1 }] }, { arrayMerge: 'merge' })).toEqual({
+      a: [{ x: 1, y: 1 }, 2],
+    });
     expect(json.merge({ a: [1, 2] }, { a: [3] })).toEqual({ a: [3] });
     expect(json.merge([1], [2], { arrayMerge: 'concat' })).toEqual([1, 2]);
   });
@@ -164,7 +207,9 @@ describe('transform', () => {
   });
 
   it('mapValues/filterValues pass the property key (documented example)', () => {
-    expect(json.filterValues({ foo: 1, bar: 2, baz: 3 }, (_v: unknown, k: string) => k.startsWith('b'))).toEqual({ bar: 2, baz: 3 });
+    expect(
+      json.filterValues({ foo: 1, bar: 2, baz: 3 }, (_v: unknown, k: string) => k.startsWith('b'))
+    ).toEqual({ bar: 2, baz: 3 });
     const seen: string[] = [];
     json.mapValues({ a: 1, b: { c: 2 }, d: [3] }, (v: unknown, k: string) => {
       seen.push(k);

@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { isObject, isArray, isPlainObject, isString, isNumber, isBoolean, isNull, isUndefined, isPrimitive, isInteger, isFinite, isSafeInteger, isJsonValue, getType } from '../../src/utils/type-checks';
+import {
+  isObject,
+  isArray,
+  isPlainObject,
+  isString,
+  isNumber,
+  isBoolean,
+  isNull,
+  isUndefined,
+  isPrimitive,
+  isInteger,
+  isFinite,
+  isSafeInteger,
+  isJsonValue,
+  getType,
+} from '../../src/utils/type-checks';
 
 describe('type-checks', () => {
   describe('isObject', () => {

@@ -2,11 +2,7 @@ export abstract class JsonError extends Error {
   public readonly code: string;
   public readonly context?: Record<string, unknown> | undefined;
 
-  constructor(
-    message: string,
-    code: string,
-    context?: Record<string, unknown>  
-  ) {
+  constructor(message: string, code: string, context?: Record<string, unknown>) {
     super(message);
     this.name = 'JsonError';
     this.code = code;
@@ -50,11 +46,7 @@ export class JsonPatchError extends JsonError {
 
 export class MaxDepthError extends JsonError {
   constructor(maxDepth: number) {
-    super(
-      `Maximum nesting depth of ${maxDepth} exceeded`,
-      'MAX_DEPTH_ERROR',
-      { maxDepth }
-    );
+    super(`Maximum nesting depth of ${maxDepth} exceeded`, 'MAX_DEPTH_ERROR', { maxDepth });
     this.name = 'MaxDepthError';
   }
 }

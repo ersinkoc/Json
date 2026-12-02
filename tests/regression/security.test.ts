@@ -9,7 +9,15 @@ import { schemaPlugin } from '../../src/plugins/optional/schema.plugin';
 import { deepClone } from '../../src/utils';
 
 const json = createJson();
-json.use(corePlugins, transformPlugin, diffPlugin, patchPlugin, immutablePlugin, json5Plugin, schemaPlugin);
+json.use(
+  corePlugins,
+  transformPlugin,
+  diffPlugin,
+  patchPlugin,
+  immutablePlugin,
+  json5Plugin,
+  schemaPlugin
+);
 
 const proto = Object.prototype as Record<string, unknown>;
 
@@ -82,15 +90,23 @@ describe('prototype pollution', () => {
     }
     // An own "__proto__" member is ordinary data.
     const doc = JSON.parse('{"__proto__":{"a":1}}');
-    const out = json.patch(doc, [{ op: 'add', path: '/__proto__/polluted', value: true }]) as Record<string, any>;
+    const out = json.patch(doc, [
+      { op: 'add', path: '/__proto__/polluted', value: true },
+    ]) as Record<string, any>;
     expectNotPolluted();
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
-    expect(Object.getOwnPropertyDescriptor(out, '__proto__')?.value).toEqual({ a: 1, polluted: true });
+    expect(Object.getOwnPropertyDescriptor(out, '__proto__')?.value).toEqual({
+      a: 1,
+      polluted: true,
+    });
   });
 
   it('parse5 and parse with a reviver keep "__proto__" as own data', () => {
     const a = json.parse5('{__proto__: {isAdmin: true}}') as Record<string, unknown>;
-    const b = json.parse(attackJson, { reviver: (_k: string, v: unknown) => v }) as Record<string, unknown>;
+    const b = json.parse(attackJson, { reviver: (_k: string, v: unknown) => v }) as Record<
+      string,
+      unknown
+    >;
     expectNotPolluted();
     expect(a.isAdmin).toBeUndefined();
     expect(b.isAdmin).toBeUndefined();
@@ -122,6 +138,8 @@ describe('prototype pollution', () => {
 
   it('schema keywords use own properties only', () => {
     expect(json.validate({}, { required: ['toString'] }).valid).toBe(false);
-    expect(json.validate({ constructor: 1 }, { properties: {}, additionalProperties: false }).valid).toBe(false);
+    expect(
+      json.validate({ constructor: 1 }, { properties: {}, additionalProperties: false }).valid
+    ).toBe(false);
   });
 });

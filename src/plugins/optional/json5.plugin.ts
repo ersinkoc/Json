@@ -19,7 +19,9 @@ class Json5Parser {
 
   parse(text: string, options: Parse5Options = {}): unknown {
     if (typeof text !== 'string') {
-      throw new JsonParseError(`Expected a string to parse, got ${text === null ? 'null' : typeof text}`);
+      throw new JsonParseError(
+        `Expected a string to parse, got ${text === null ? 'null' : typeof text}`
+      );
     }
     this.text = text;
     this.pos = 0;
@@ -43,12 +45,26 @@ class Json5Parser {
     while (this.pos < this.text.length) {
       const ch = this.text[this.pos];
 
-      if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t' || ch === '\v' || ch === '\f' || ch === '\u00A0' || ch === '\u2028' || ch === '\u2029') {
+      if (
+        ch === ' ' ||
+        ch === '\n' ||
+        ch === '\r' ||
+        ch === '\t' ||
+        ch === '\v' ||
+        ch === '\f' ||
+        ch === '\u00A0' ||
+        ch === '\u2028' ||
+        ch === '\u2029'
+      ) {
         this.pos++;
       } else if (ch === '/' && this.pos + 1 < this.text.length) {
         if (this.text[this.pos + 1] === '/') {
           this.pos += 2;
-          while (this.pos < this.text.length && this.text[this.pos] !== '\n' && this.text[this.pos] !== '\r') {
+          while (
+            this.pos < this.text.length &&
+            this.text[this.pos] !== '\n' &&
+            this.text[this.pos] !== '\r'
+          ) {
             this.pos++;
           }
         } else if (this.text[this.pos + 1] === '*') {
@@ -82,7 +98,8 @@ class Json5Parser {
     if (ch === '{') return this.parseObject();
     if (ch === '[') return this.parseArray();
     if (ch === '"' || ch === "'") return this.parseString();
-    if (ch === '-' || ch === '+' || ch === '.' || (ch >= '0' && ch <= '9')) return this.parseNumber();
+    if (ch === '-' || ch === '+' || ch === '.' || (ch >= '0' && ch <= '9'))
+      return this.parseNumber();
     if (ch === 't' || ch === 'f') return this.parseBoolean();
     if (ch === 'n') return this.parseNull();
     if (ch === 'I' || ch === 'N') return this.parseSpecialNumber();
@@ -157,7 +174,14 @@ class Json5Parser {
     let identifier = '';
     while (this.pos < this.text.length) {
       const c = this.text[this.pos];
-      if (c && (c === '_' || c === '$' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9' && identifier.length > 0))) {
+      if (
+        c &&
+        (c === '_' ||
+          c === '$' ||
+          (c >= 'a' && c <= 'z') ||
+          (c >= 'A' && c <= 'Z') ||
+          (c >= '0' && c <= '9' && identifier.length > 0))
+      ) {
         identifier += c;
         this.pos++;
       } else {
@@ -227,17 +251,39 @@ class Json5Parser {
       if (ch === '\\') {
         const escaped = this.advance();
         switch (escaped) {
-          case "'": result += "'"; break;
-          case '"': result += '"'; break;
-          case '\\': result += '\\'; break;
-          case '/': result += '/'; break;
-          case 'b': result += '\b'; break;
-          case 'f': result += '\f'; break;
-          case 'n': result += '\n'; break;
-          case 'r': result += '\r'; break;
-          case 't': result += '\t'; break;
-          case 'v': result += '\v'; break;
-          case '0': result += '\0'; break;
+          case "'":
+            result += "'";
+            break;
+          case '"':
+            result += '"';
+            break;
+          case '\\':
+            result += '\\';
+            break;
+          case '/':
+            result += '/';
+            break;
+          case 'b':
+            result += '\b';
+            break;
+          case 'f':
+            result += '\f';
+            break;
+          case 'n':
+            result += '\n';
+            break;
+          case 'r':
+            result += '\r';
+            break;
+          case 't':
+            result += '\t';
+            break;
+          case 'v':
+            result += '\v';
+            break;
+          case '0':
+            result += '\0';
+            break;
           case 'x':
           case 'u': {
             const size = escaped === 'x' ? 2 : 4;
@@ -286,7 +332,10 @@ class Json5Parser {
       }
     }
 
-    if (this.peek() === '0' && (this.text[this.pos + 1] === 'x' || this.text[this.pos + 1] === 'X')) {
+    if (
+      this.peek() === '0' &&
+      (this.text[this.pos + 1] === 'x' || this.text[this.pos + 1] === 'X')
+    ) {
       this.pos += 2;
       const digitsStart = this.pos;
       while (this.pos < this.text.length && HEX_DIGITS.test(this.text[this.pos]!)) {
@@ -308,7 +357,9 @@ class Json5Parser {
     }
     const body = this.text.slice(bodyStart, this.pos);
     if (!DECIMAL_LITERAL.test(body)) {
-      throw new JsonParseError(`Invalid number "${this.text.slice(start, this.pos)}"`, { position: start });
+      throw new JsonParseError(`Invalid number "${this.text.slice(start, this.pos)}"`, {
+        position: start,
+      });
     }
     return sign * parseFloat(body);
   }
@@ -351,7 +402,8 @@ class Json5Parser {
 }
 
 function stringifyJson5(value: unknown, options: Json5Options = {}): string {
-  const indent = typeof options.indent === 'number' ? ' '.repeat(options.indent) : options.indent ?? '';
+  const indent =
+    typeof options.indent === 'number' ? ' '.repeat(options.indent) : (options.indent ?? '');
   const quote = options.quote ?? '"';
   let currentIndent = '';
 
@@ -368,16 +420,35 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
       let result = quote;
       for (const ch of v) {
         switch (ch) {
-          case '\b': result += '\\b'; break;
-          case '\f': result += '\\f'; break;
-          case '\n': result += '\\n'; break;
-          case '\r': result += '\\r'; break;
-          case '\t': result += '\\t'; break;
-          case '\v': result += '\\v'; break;
-          case '\0': result += '\\0'; break;
-          case '\\': result += '\\\\'; break;
-          case quote: result += '\\' + quote; break;
-          default: result += ch;
+          case '\b':
+            result += '\\b';
+            break;
+          case '\f':
+            result += '\\f';
+            break;
+          case '\n':
+            result += '\\n';
+            break;
+          case '\r':
+            result += '\\r';
+            break;
+          case '\t':
+            result += '\\t';
+            break;
+          case '\v':
+            result += '\\v';
+            break;
+          case '\0':
+            result += '\\0';
+            break;
+          case '\\':
+            result += '\\\\';
+            break;
+          case quote:
+            result += '\\' + quote;
+            break;
+          default:
+            result += ch;
         }
       }
       result += quote;
@@ -387,9 +458,15 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
     if (Array.isArray(v)) {
       if (v.length === 0) return '[]';
       if (indent) currentIndent += indent;
-      const items = v.map(item => currentIndent + stringify(item, depth + 1));
+      const items = v.map((item) => currentIndent + stringify(item, depth + 1));
       if (indent) currentIndent = currentIndent.slice(0, -indent.length);
-      return '[' + (indent ? '\n' : '') + items.join(',' + (indent ? '\n' : '')) + (indent ? '\n' + currentIndent : '') + ']';
+      return (
+        '[' +
+        (indent ? '\n' : '') +
+        items.join(',' + (indent ? '\n' : '')) +
+        (indent ? '\n' + currentIndent : '') +
+        ']'
+      );
     }
 
     if (typeof v === 'object') {
@@ -397,12 +474,18 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
       const keys = Object.keys(obj);
       if (keys.length === 0) return '{}';
       if (indent) currentIndent += indent;
-      const items = keys.map(key => {
+      const items = keys.map((key) => {
         const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : stringify(key, depth + 1);
         return currentIndent + keyStr + ':' + (indent ? ' ' : '') + stringify(obj[key], depth + 1);
       });
       if (indent) currentIndent = currentIndent.slice(0, -indent.length);
-      return '{' + (indent ? '\n' : '') + items.join(',' + (indent ? '\n' : '')) + (indent ? '\n' + currentIndent : '') + '}';
+      return (
+        '{' +
+        (indent ? '\n' : '') +
+        items.join(',' + (indent ? '\n' : '')) +
+        (indent ? '\n' + currentIndent : '') +
+        '}'
+      );
     }
 
     return 'null';
@@ -443,9 +526,13 @@ export function createJson5Plugin(): JsonPlugin {
        * // => { value: Infinity }
        * ```
        */
-      kernel.register('parse5', (text: string, options?: Parse5Options): unknown => {
-        return parser.parse(text, options);
-      }, 'json5');
+      kernel.register(
+        'parse5',
+        (text: string, options?: Parse5Options): unknown => {
+          return parser.parse(text, options);
+        },
+        'json5'
+      );
 
       /** @example
        * ```ts
@@ -461,9 +548,13 @@ export function createJson5Plugin(): JsonPlugin {
        * // => "{\n  name: 'John',\n  age: 30\n}"
        * ```
        */
-      kernel.register('stringify5', (value: unknown, options?: Json5Options): string => {
-        return stringifyJson5(value, options);
-      }, 'json5');
+      kernel.register(
+        'stringify5',
+        (value: unknown, options?: Json5Options): string => {
+          return stringifyJson5(value, options);
+        },
+        'json5'
+      );
     },
   };
 }

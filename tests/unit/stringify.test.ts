@@ -72,7 +72,12 @@ describe('stringify', () => {
     });
 
     it('should stringify nested array', () => {
-      expect(json.stringify([[1, 2], [3, 4]])).toBe('[[1,2],[3,4]]');
+      expect(
+        json.stringify([
+          [1, 2],
+          [3, 4],
+        ])
+      ).toBe('[[1,2],[3,4]]');
     });
 
     it('should stringify array with mixed types', () => {
@@ -135,10 +140,7 @@ describe('stringify', () => {
     });
 
     it('should sort nested object keys', () => {
-      const result = json.stringify(
-        { z: { c: 3, a: 1 }, a: 1 },
-        { sortKeys: true }
-      );
+      const result = json.stringify({ z: { c: 3, a: 1 }, a: 1 }, { sortKeys: true });
       expect(result).toBe('{"a":1,"z":{"a":1,"c":3}}');
     });
   });
@@ -217,12 +219,15 @@ describe('stringify', () => {
   describe('replacer edge cases', () => {
     it('should call replacer with empty key at root', () => {
       let calledWithEmpty = false;
-      json.stringify({ a: 1 }, {
-        replacer: (key, value) => {
-          if (key === '') calledWithEmpty = true;
-          return value;
-        },
-      });
+      json.stringify(
+        { a: 1 },
+        {
+          replacer: (key, value) => {
+            if (key === '') calledWithEmpty = true;
+            return value;
+          },
+        }
+      );
       expect(calledWithEmpty).toBe(true);
     });
 
@@ -237,12 +242,15 @@ describe('stringify', () => {
     });
 
     it('should handle replacer returning undefined', () => {
-      const result = json.stringify({ a: 1, b: 2, c: 3 }, {
-        replacer: (key, value) => {
-          if (key === 'b') return undefined;
-          return value;
-        },
-      });
+      const result = json.stringify(
+        { a: 1, b: 2, c: 3 },
+        {
+          replacer: (key, value) => {
+            if (key === 'b') return undefined;
+            return value;
+          },
+        }
+      );
       expect(result).toBe('{"a":1,"c":3}');
     });
   });

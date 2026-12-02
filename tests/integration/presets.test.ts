@@ -72,7 +72,7 @@ describe('Presets', () => {
     it('should provide core and transform features', () => {
       const json = presets.full();
 
-      const obj1 = { a:1 };
+      const obj1 = { a: 1 };
       const obj2 = { b: 2 };
       const merged = (json as any).merge(obj1, obj2);
 
@@ -206,7 +206,12 @@ describe('Presets', () => {
 
       // Pick specific fields
       const simplified = (transformer as any).pick(input, 'items');
-      expect(simplified).toEqual({ items: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] });
+      expect(simplified).toEqual({
+        items: [
+          { id: 1, name: 'A' },
+          { id: 2, name: 'B' },
+        ],
+      });
 
       // Flatten structure
       const flattened = (transformer as any).flatten(input);

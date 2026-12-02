@@ -2,7 +2,11 @@ import type { JsonKernel, JsonPlugin, StreamApi, StreamParseOptions } from '../.
 import { JsonParseError } from '../../errors';
 import { stringifyJson } from '../core/stringify.plugin';
 
-function parseChunk(text: string, options: StreamParseOptions, where: string): { ok: boolean; value?: unknown } {
+function parseChunk(
+  text: string,
+  options: StreamParseOptions,
+  where: string
+): { ok: boolean; value?: unknown } {
   try {
     return { ok: true, value: JSON.parse(text) };
   } catch (e) {
@@ -32,9 +36,7 @@ async function* parseStream(
   let startIndex = 0;
   let valueIndex = 0;
 
-  const reader = 'getReader' in readable
-    ? readable.getReader()
-    : createNodeReader(readable);
+  const reader = 'getReader' in readable ? readable.getReader() : createNodeReader(readable);
 
   try {
     while (true) {
@@ -68,7 +70,11 @@ async function* parseStream(
         } else if ((char === '}' || char === ']') && depth > 0) {
           depth--;
           if (depth === 0) {
-            const parsed = parseChunk(buffer.slice(startIndex, i + 1), options, `at value #${valueIndex}`);
+            const parsed = parseChunk(
+              buffer.slice(startIndex, i + 1),
+              options,
+              `at value #${valueIndex}`
+            );
             valueIndex++;
             if (parsed.ok) yield parsed.value;
           }
@@ -118,7 +124,7 @@ async function stringifyToStream(
     }
   } else {
     return new Promise((resolve, reject) => {
-      (writable).write(json, 'utf8', (err) => {
+      writable.write(json, 'utf8', (err) => {
         if (err) reject(err);
         else resolve();
       });
@@ -134,9 +140,7 @@ async function* parseJsonlStream(
   let buffer = '';
   let lineNumber = 0;
 
-  const reader = 'getReader' in readable
-    ? readable.getReader()
-    : createNodeReader(readable);
+  const reader = 'getReader' in readable ? readable.getReader() : createNodeReader(readable);
 
   try {
     while (true) {
@@ -183,7 +187,7 @@ async function stringifyJsonlToStream(
     return new Promise((resolve, reject) => {
       const write = (chunk: string) => {
         return new Promise<void>((res, rej) => {
-          (writable).write(chunk, 'utf8', (err) => {
+          writable.write(chunk, 'utf8', (err) => {
             if (err) rej(err);
             else res();
           });
@@ -210,7 +214,8 @@ function createNodeReader(readable: NodeJS.ReadableStream) {
   let failure: { error: unknown } | null = null;
 
   const onData = (chunk: Buffer | string) => {
-    const uint8 = typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
+    const uint8 =
+      typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
     if (pending) {
       pending.resolve({ done: false, value: uint8 });
       pending = null;

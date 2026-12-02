@@ -147,7 +147,12 @@ describe('query plugin', () => {
     });
 
     it('should handle removing nested array elements', () => {
-      const data = { arr: [[1, 2], [3, 4]] };
+      const data = {
+        arr: [
+          [1, 2],
+          [3, 4],
+        ],
+      };
       const result = json.remove(data, 'arr[0][1]');
       expect(result).toEqual({ arr: [[1], [3, 4]] });
     });
@@ -159,9 +164,19 @@ describe('query plugin', () => {
     });
 
     it('should handle removing from nested arrays', () => {
-      const data = { matrix: [[1, 2, 3], [4, 5, 6]] };
+      const data = {
+        matrix: [
+          [1, 2, 3],
+          [4, 5, 6],
+        ],
+      };
       const result = json.remove(data, 'matrix[1][0]');
-      expect(result).toEqual({ matrix: [[1, 2, 3], [5, 6]] });
+      expect(result).toEqual({
+        matrix: [
+          [1, 2, 3],
+          [5, 6],
+        ],
+      });
     });
 
     it('should handle removing non-existent nested property', () => {

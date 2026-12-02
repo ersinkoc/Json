@@ -6,7 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const pkg = JSON.parse(readFileSync('node_modules/@oxog/json/package.json', 'utf8'));
-const bin = join('node_modules', '.bin', process.platform === 'win32' ? 'oxog-json.cmd' : 'oxog-json');
+const bin = join(
+  'node_modules',
+  '.bin',
+  process.platform === 'win32' ? 'oxog-json.cmd' : 'oxog-json'
+);
 const run = (args, input) => {
   const r = spawnSync(bin, args, { input, encoding: 'utf8', shell: process.platform === 'win32' });
   return { code: r.status, out: r.stdout, err: r.stderr };
@@ -21,8 +25,14 @@ try {
   const data = join(dir, 'd.json');
   writeFileSync(data, '{"b":1,"a":{"d":1,"c":2}}');
   // Short options map to their long names; numbers are parsed; booleans do not eat the next arg.
-  assert.equal(run(['format', '-s', data, '-i', '4']).out, '{\n    "a": {\n        "c": 2,\n        "d": 1\n    },\n    "b": 1\n}\n');
-  assert.equal(run(['format', data, '--indent=1']).out, '{\n "b": 1,\n "a": {\n  "d": 1,\n  "c": 2\n }\n}\n');
+  assert.equal(
+    run(['format', '-s', data, '-i', '4']).out,
+    '{\n    "a": {\n        "c": 2,\n        "d": 1\n    },\n    "b": 1\n}\n'
+  );
+  assert.equal(
+    run(['format', data, '--indent=1']).out,
+    '{\n "b": 1,\n "a": {\n  "d": 1,\n  "c": 2\n }\n}\n'
+  );
 
   // -o / --output write files (README: repair broken.json -o fixed.json)
   const broken = join(dir, 'broken.json');

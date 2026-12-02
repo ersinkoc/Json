@@ -151,7 +151,7 @@ describe('diff and patch plugins', () => {
       // When types differ (array vs object), should replace entire value at root
       expect(diff).toContainEqual({
         op: 'replace',
-        path: '',  // RFC 6901: "" is the whole document
+        path: '', // RFC 6901: "" is the whole document
         value: { a: 1 },
       });
     });
@@ -208,7 +208,12 @@ describe('diff and patch plugins', () => {
     });
 
     it('should apply remove operation on nested array', () => {
-      const obj = { matrix: [[1, 2], [3, 4]] };
+      const obj = {
+        matrix: [
+          [1, 2],
+          [3, 4],
+        ],
+      };
       const operations = [{ op: 'remove' as const, path: '/matrix/0/1' }];
       const result = json.patch(obj, operations);
 

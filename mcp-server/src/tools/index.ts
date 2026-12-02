@@ -77,7 +77,10 @@ export async function parseJson(args: { json: string }): Promise<ToolResponse> {
 /**
  * Stringify value to JSON
  */
-export async function stringifyJson(args: { value: unknown; indent?: number }): Promise<ToolResponse> {
+export async function stringifyJson(args: {
+  value: unknown;
+  indent?: number;
+}): Promise<ToolResponse> {
   try {
     const result = json.stringify(args.value, { indent: args.indent ?? 2 });
     return {
@@ -425,7 +428,8 @@ export function getToolDefinitions(): Array<{
           },
           params: {
             type: 'object',
-            description: 'Additional parameters for the operation (e.g., keys for pick/omit, sources for merge)',
+            description:
+              'Additional parameters for the operation (e.g., keys for pick/omit, sources for merge)',
           },
         },
         required: ['json', 'operation'],
@@ -474,7 +478,10 @@ export function getToolDefinitions(): Array<{
         type: 'object',
         properties: {
           json: { type: 'string', description: 'JSON string to infer type from' },
-          name: { type: 'string', description: 'Name for the inferred type (default: InferredType)' },
+          name: {
+            type: 'string',
+            description: 'Name for the inferred type (default: InferredType)',
+          },
         },
         required: ['json'],
       },
@@ -496,7 +503,10 @@ export function getToolDefinitions(): Array<{
 /**
  * Execute a tool by name
  */
-export async function executeTool(name: string, args: Record<string, unknown>): Promise<ToolResponse> {
+export async function executeTool(
+  name: string,
+  args: Record<string, unknown>
+): Promise<ToolResponse> {
   switch (name) {
     case 'json_parse':
       return parseJson(args as { json: string });
@@ -505,7 +515,9 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
     case 'json_query':
       return queryJson(args as { json: string; path: string });
     case 'json_transform':
-      return transformJson(args as { json: string; operation: string; params?: Record<string, unknown> });
+      return transformJson(
+        args as { json: string; operation: string; params?: Record<string, unknown> }
+      );
     case 'json_diff':
       return diffJson(args as { before: string; after: string });
     case 'json_patch':

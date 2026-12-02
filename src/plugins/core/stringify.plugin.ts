@@ -79,13 +79,27 @@ class Stringifier {
     for (let i = 0; i < str.length; i++) {
       const code = str.charCodeAt(i);
       switch (code) {
-        case 0x22: chars.push('\\"'); break;
-        case 0x5c: chars.push('\\\\'); break;
-        case 0x08: chars.push('\\b'); break;
-        case 0x0c: chars.push('\\f'); break;
-        case 0x0a: chars.push('\\n'); break;
-        case 0x0d: chars.push('\\r'); break;
-        case 0x09: chars.push('\\t'); break;
+        case 0x22:
+          chars.push('\\"');
+          break;
+        case 0x5c:
+          chars.push('\\\\');
+          break;
+        case 0x08:
+          chars.push('\\b');
+          break;
+        case 0x0c:
+          chars.push('\\f');
+          break;
+        case 0x0a:
+          chars.push('\\n');
+          break;
+        case 0x0d:
+          chars.push('\\r');
+          break;
+        case 0x09:
+          chars.push('\\t');
+          break;
         default:
           if (code < 0x20) {
             chars.push('\\u' + code.toString(16).padStart(4, '0'));
@@ -116,11 +130,7 @@ class Stringifier {
       return this.stringifyString(this.circular);
     }
 
-    if (
-      value instanceof Number ||
-      value instanceof String ||
-      value instanceof Boolean
-    ) {
+    if (value instanceof Number || value instanceof String || value instanceof Boolean) {
       return this.process(undefined, key, value.valueOf()) ?? 'null';
     }
     if (value instanceof Error) {
@@ -196,7 +206,7 @@ class Stringifier {
           this.stringifyString(key) +
           ':' +
           (hasIndent ? ' ' : '') +
-          valueStr,
+          valueStr
       );
     }
 
@@ -256,10 +266,14 @@ export function createStringifyPlugin(): JsonPlugin {
        * // => '{"name":"John"}'
        * ```
        */
-      kernel.register('stringify', (value: unknown, options?: StringifyOptions): string => {
-        const stringifier = new Stringifier(options ?? {});
-        return stringifier.stringify(value);
-      }, 'stringify');
+      kernel.register(
+        'stringify',
+        (value: unknown, options?: StringifyOptions): string => {
+          const stringifier = new Stringifier(options ?? {});
+          return stringifier.stringify(value);
+        },
+        'stringify'
+      );
     },
   };
 }

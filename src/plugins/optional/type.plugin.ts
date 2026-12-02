@@ -33,17 +33,17 @@ function inferType(value: unknown): TypeInfo {
 
     const itemTypes = value.map(inferType);
     const uniqueTypes = mergeTypes(itemTypes);
-    
+
     return { type: 'array', optional: false, items: uniqueTypes };
   }
 
   if (isObject(value)) {
     const children: Record<string, TypeInfo> = {};
-    
+
     for (const key of Object.keys(value)) {
       children[key] = inferType(value[key]);
     }
-    
+
     return { type: 'object', optional: false, children };
   }
 
@@ -79,7 +79,7 @@ function mergeTypes(types: TypeInfo[]): TypeInfo {
 
 function typeToString(typeInfo: TypeInfo, name?: string, options?: InferOptions): string {
   const lines: string[] = [];
-  
+
   if (name && options?.export) {
     lines.push(`export interface ${name} {`);
   } else if (name) {
@@ -106,7 +106,7 @@ function typeToString(typeInfo: TypeInfo, name?: string, options?: InferOptions)
       return 'unknown[]';
     case 'union':
       if (typeInfo.union) {
-        return typeInfo.union.map(t => typeToString(t, undefined, options)).join(' | ');
+        return typeInfo.union.map((t) => typeToString(t, undefined, options)).join(' | ');
       }
       return 'unknown';
     case 'object':
@@ -174,17 +174,21 @@ export function createTypePlugin(): JsonPlugin {
        * // => }
        * ```
        */
-      kernel.register('infer', (data: unknown, options?: InferOptions): string => {
-        const name = options?.name ?? 'Root';
+      kernel.register(
+        'infer',
+        (data: unknown, options?: InferOptions): string => {
+          const name = options?.name ?? 'Root';
 
-        const typeInfo = inferType(data);
+          const typeInfo = inferType(data);
 
-        if (typeInfo.type === 'array' || typeInfo.type === 'object') {
+          if (typeInfo.type === 'array' || typeInfo.type === 'object') {
+            return typeToString(typeInfo, name, options);
+          }
+
           return typeToString(typeInfo, name, options);
-        }
-
-        return typeToString(typeInfo, name, options);
-      }, 'type');
+        },
+        'type'
+      );
     },
   };
 }

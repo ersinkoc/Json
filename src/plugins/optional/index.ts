@@ -58,57 +58,35 @@ export const preset = {
    * Core plugins for basic JSON operations
    * Includes: transform, repair
    */
-  minimal: [
-    transformPlugin,
-    repairPlugin,
-  ] as JsonPlugin<unknown>[],
+  minimal: [transformPlugin, repairPlugin] as JsonPlugin<unknown>[],
 
   /**
    * Validation and type checking plugins
    * Includes: schema, type
    */
-  validation: [
-    schemaPlugin,
-    typePlugin,
-  ] as JsonPlugin<unknown>[],
+  validation: [schemaPlugin, typePlugin] as JsonPlugin<unknown>[],
 
   /**
    * Data manipulation plugins
    * Includes: path, transform, diff, patch
    */
-  manipulation: [
-    pathPlugin,
-    transformPlugin,
-    diffPlugin,
-    patchPlugin,
-  ] as JsonPlugin<unknown>[],
+  manipulation: [pathPlugin, transformPlugin, diffPlugin, patchPlugin] as JsonPlugin<unknown>[],
 
   /**
    * Extended format support
    * Includes: json5, repair
    */
-  formats: [
-    json5Plugin,
-    repairPlugin,
-  ] as JsonPlugin<unknown>[],
+  formats: [json5Plugin, repairPlugin] as JsonPlugin<unknown>[],
 
   /**
    * Streaming and large file support
    * Includes: stream, immutable
    */
-  streaming: [
-    streamPlugin,
-    immutablePlugin,
-  ] as JsonPlugin<unknown>[],
+  streaming: [streamPlugin, immutablePlugin] as JsonPlugin<unknown>[],
 
   /**
    * Data processing plugins
    * Includes: transform, diff, patch, stream
    */
-  processing: [
-    transformPlugin,
-    diffPlugin,
-    patchPlugin,
-    streamPlugin,
-  ] as JsonPlugin<unknown>[],
+  processing: [transformPlugin, diffPlugin, patchPlugin, streamPlugin] as JsonPlugin<unknown>[],
 };

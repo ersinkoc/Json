@@ -69,30 +69,30 @@ export interface JsonSchema {
   type?: string | string[];
   enum?: unknown[];
   const?: unknown;
-  
+
   title?: string;
   description?: string;
   default?: unknown;
   examples?: unknown[];
-  
+
   multipleOf?: number;
   maximum?: number;
   exclusiveMaximum?: number | boolean;
   minimum?: number;
   exclusiveMinimum?: number | boolean;
-  
+
   maxLength?: number;
   minLength?: number;
   pattern?: string;
   format?: string;
-  
+
   items?: JsonSchema | JsonSchema[];
   additionalItems?: JsonSchema | boolean;
   maxItems?: number;
   minItems?: number;
   uniqueItems?: boolean;
   contains?: JsonSchema;
-  
+
   maxProperties?: number;
   minProperties?: number;
   required?: string[];
@@ -101,24 +101,24 @@ export interface JsonSchema {
   additionalProperties?: JsonSchema | boolean;
   dependencies?: Record<string, JsonSchema | string[]>;
   propertyNames?: JsonSchema;
-  
+
   if?: JsonSchema;
   then?: JsonSchema;
   else?: JsonSchema;
-  
+
   allOf?: JsonSchema[];
   anyOf?: JsonSchema[];
   oneOf?: JsonSchema[];
   not?: JsonSchema;
-  
+
   definitions?: Record<string, JsonSchema>;
   $defs?: Record<string, JsonSchema>;
-  
+
   $ref?: string;
-  
+
   contentEncoding?: string;
   contentMediaType?: string;
-  
+
   [key: string]: unknown;
 }
 
@@ -159,14 +159,28 @@ export interface StreamParseOptions {
 
 /** `json.stream` (stream plugin). */
 export interface StreamApi {
-  parse(readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream, options?: StreamParseOptions): AsyncIterable<any>;
-  stringify(data: unknown, writable: WritableStream<Uint8Array> | NodeJS.WritableStream): Promise<void>;
-  parseLines(readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream, options?: StreamParseOptions): AsyncIterable<any>;
-  stringifyLines(data: unknown[], writable: WritableStream<Uint8Array> | NodeJS.WritableStream): Promise<void>;
+  parse(
+    readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream,
+    options?: StreamParseOptions
+  ): AsyncIterable<any>;
+  stringify(
+    data: unknown,
+    writable: WritableStream<Uint8Array> | NodeJS.WritableStream
+  ): Promise<void>;
+  parseLines(
+    readable: ReadableStream<Uint8Array> | NodeJS.ReadableStream,
+    options?: StreamParseOptions
+  ): AsyncIterable<any>;
+  stringifyLines(
+    data: unknown[],
+    writable: WritableStream<Uint8Array> | NodeJS.WritableStream
+  ): Promise<void>;
 }
 
 /** A patch operation as accepted by `patch` (loosely typed `op` strings are validated at runtime). */
-export type JsonPatchInput = JsonPatchOperation | { op: string; path: string; [key: string]: unknown };
+export type JsonPatchInput =
+  | JsonPatchOperation
+  | { op: string; path: string; [key: string]: unknown };
 
 /**
  * Signatures of the methods registered by the bundled plugins. They are only

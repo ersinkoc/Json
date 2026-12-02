@@ -23,7 +23,10 @@ type Selector =
   | { kind: 'wildcard' }
   | { kind: 'index'; index: number }
   | { kind: 'slice'; start?: number | undefined; end?: number | undefined; step: number }
-  | { kind: 'union'; items: Array<{ kind: 'name'; name: string } | { kind: 'index'; index: number }> }
+  | {
+      kind: 'union';
+      items: Array<{ kind: 'name'; name: string } | { kind: 'index'; index: number }>;
+    }
   | { kind: 'filter'; filter: Filter };
 
 interface Segment {
@@ -95,7 +98,7 @@ function compile(expression: string): Segment[] {
     if (expression[i] === '-') i++;
     while (i < len && expression[i]! >= '0' && expression[i]! <= '9') i++;
     const text = expression.slice(start, i);
-    if (text === '' ) return undefined;
+    if (text === '') return undefined;
     if (text === '-') fail(`Invalid number at position ${start}`, expression);
     return parseInt(text, 10);
   };
@@ -409,9 +412,13 @@ export function createPathPlugin(): JsonPlugin {
        * @example
        * json.query({a: {b: {c: 1}}}, "$..c") returns [1]
        */
-      kernel.register('query', (data: unknown, expression: string): unknown[] => {
-        return queryPath(data, expression);
-      }, 'path');
+      kernel.register(
+        'query',
+        (data: unknown, expression: string): unknown[] => {
+          return queryPath(data, expression);
+        },
+        'path'
+      );
     },
   };
 }

@@ -52,16 +52,17 @@ function deepMerge(target: unknown, source: unknown, options: MergeOptions = {})
   return result;
 }
 
-function flattenObject(
-  obj: unknown,
-  options: FlattenOptions = {}
-): Record<string, unknown> {
+function flattenObject(obj: unknown, options: FlattenOptions = {}): Record<string, unknown> {
   const { separator = '.', safe = false } = options || {};
   const result: Record<string, unknown> = {};
 
   function flatten(current: unknown, prefix: string = ''): void {
     // Empty containers are kept as values so that unflatten() can restore them.
-    if (prefix && ((isObject(current) && Object.keys(current).length === 0) || (isArray(current) && current.length === 0))) {
+    if (
+      prefix &&
+      ((isObject(current) && Object.keys(current).length === 0) ||
+        (isArray(current) && current.length === 0))
+    ) {
       setOwn(result, prefix, isArray(current) ? [] : {});
       return;
     }
@@ -104,10 +105,7 @@ function keySegments(key: string, separator: string): Array<string | number> {
   return segments;
 }
 
-function unflattenObject(
-  obj: Record<string, unknown>,
-  separator: string = '.'
-): unknown {
+function unflattenObject(obj: Record<string, unknown>, separator: string = '.'): unknown {
   const entries = Object.keys(obj)
     .map((key) => ({ key, segments: keySegments(key, separator) }))
     .filter((entry) => entry.segments.length > 0);
@@ -263,18 +261,22 @@ export function createTransformPlugin(): JsonPlugin {
        * // => { items: [1, 2] }
        * ```
        */
-      kernel.register('merge', (...args: unknown[]): unknown => {
-        const last = args[args.length - 1];
-        const hasOptions = isObject(last) && (hasOwn(last, 'deep') || hasOwn(last, 'arrayMerge'));
-        const options: MergeOptions = hasOptions ? (last) : {};
-        const objects = hasOptions ? args.slice(0, -1) : args;
+      kernel.register(
+        'merge',
+        (...args: unknown[]): unknown => {
+          const last = args[args.length - 1];
+          const hasOptions = isObject(last) && (hasOwn(last, 'deep') || hasOwn(last, 'arrayMerge'));
+          const options: MergeOptions = hasOptions ? last : {};
+          const objects = hasOptions ? args.slice(0, -1) : args;
 
-        let result: unknown = {};
-        for (const obj of objects) {
-          result = deepMerge(result, obj, options);
-        }
-        return result;
-      }, 'transform');
+          let result: unknown = {};
+          for (const obj of objects) {
+            result = deepMerge(result, obj, options);
+          }
+          return result;
+        },
+        'transform'
+      );
 
       /** @example
        * ```ts
@@ -289,9 +291,13 @@ export function createTransformPlugin(): JsonPlugin {
        * // => { 'a_b_c': 1 }
        * ```
        */
-      kernel.register('flatten', (obj: unknown, options?: FlattenOptions): Record<string, unknown> => {
-        return flattenObject(obj, options);
-      }, 'transform');
+      kernel.register(
+        'flatten',
+        (obj: unknown, options?: FlattenOptions): Record<string, unknown> => {
+          return flattenObject(obj, options);
+        },
+        'transform'
+      );
 
       /** @example
        * ```ts
@@ -306,9 +312,13 @@ export function createTransformPlugin(): JsonPlugin {
        * // => { a: { b: { c: 1 } } }
        * ```
        */
-      kernel.register('unflatten', (obj: Record<string, unknown>, separator?: string): unknown => {
-        return unflattenObject(obj, separator);
-      }, 'transform');
+      kernel.register(
+        'unflatten',
+        (obj: Record<string, unknown>, separator?: string): unknown => {
+          return unflattenObject(obj, separator);
+        },
+        'transform'
+      );
 
       /** @example
        * ```ts
@@ -324,9 +334,13 @@ export function createTransformPlugin(): JsonPlugin {
        * // => { name: 'John' }
        * ```
        */
-      kernel.register('pick', (obj: unknown, keys: string[] | string): unknown => {
-        return pickKeys(obj, keys);
-      }, 'transform');
+      kernel.register(
+        'pick',
+        (obj: unknown, keys: string[] | string): unknown => {
+          return pickKeys(obj, keys);
+        },
+        'transform'
+      );
 
       /** @example
        * ```ts
@@ -342,9 +356,13 @@ export function createTransformPlugin(): JsonPlugin {
        * // => { name: 'John', age: 30 }
        * ```
        */
-      kernel.register('omit', (obj: unknown, keys: string[] | string): unknown => {
-        return omitKeys(obj, keys);
-      }, 'transform');
+      kernel.register(
+        'omit',
+        (obj: unknown, keys: string[] | string): unknown => {
+          return omitKeys(obj, keys);
+        },
+        'transform'
+      );
 
       /** @example
        * ```ts
@@ -359,9 +377,13 @@ export function createTransformPlugin(): JsonPlugin {
        * // => '{"b":{"a":2,"z":1}}'
        * ```
        */
-      kernel.register('sortKeys', (obj: unknown): unknown => {
-        return sortObjectKeys(obj);
-      }, 'transform');
+      kernel.register(
+        'sortKeys',
+        (obj: unknown): unknown => {
+          return sortObjectKeys(obj);
+        },
+        'transform'
+      );
 
       /** @example
        * ```ts
@@ -377,9 +399,13 @@ export function createTransformPlugin(): JsonPlugin {
        * // => { name: 'JOHN' }
        * ```
        */
-      kernel.register('mapValues', (obj: unknown, fn: (value: unknown, key: string) => unknown): unknown => {
-        return mapObjectValues(obj, (value, key) => fn(value, key));
-      }, 'transform');
+      kernel.register(
+        'mapValues',
+        (obj: unknown, fn: (value: unknown, key: string) => unknown): unknown => {
+          return mapObjectValues(obj, (value, key) => fn(value, key));
+        },
+        'transform'
+      );
 
       /** @example
        * ```ts
@@ -395,9 +421,13 @@ export function createTransformPlugin(): JsonPlugin {
        * // => { bar: 2, baz: 3 }
        * ```
        */
-      kernel.register('filterValues', (obj: unknown, fn: (value: unknown, key: string) => boolean): unknown => {
-        return filterObjectValues(obj, (value, key) => fn(value, key));
-      }, 'transform');
+      kernel.register(
+        'filterValues',
+        (obj: unknown, fn: (value: unknown, key: string) => boolean): unknown => {
+          return filterObjectValues(obj, (value, key) => fn(value, key));
+        },
+        'transform'
+      );
     },
   };
 }
