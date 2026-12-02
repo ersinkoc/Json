@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`validate` accepted non-JSON values as `type: "object"`.** `undefined`, functions,
+  `NaN`, symbols and bigints were reported as objects, so e.g. a missing request body
+  passed `{ type: "object", required: ["id"] }`. They now match no JSON Schema type
+  (`Expected type object, got undefined`).
+- **`format: "date"` / `"date-time"` accepted days that do not exist** such as
+  `2023-02-29` or `2024-04-31` (`Date.parse` rolls them over). The day is now checked
+  against the month and leap years.
+- **`format: "ipv6"` accepted incomplete addresses** such as `1:2:3` or `1:` and rejected
+  valid ones with a trailing IPv4 part such as `::ffff:192.0.2.1`. It now follows the
+  RFC 4291 text forms (eight groups, or fewer with a single `::`).
+
 ## [1.2.0] - 2026-12-02
 
 ### Changed

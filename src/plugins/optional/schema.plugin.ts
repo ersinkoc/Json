@@ -22,6 +22,38 @@ const HOSTNAME_REGEX = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-
 const IPV4_REGEX = /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
 const IPV6_SEGMENT_REGEX = /^[0-9a-fA-F]{1,4}$/;
 
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/** `true` when "YYYY-MM-DD" names a real calendar day (Date.parse rolls 02-30 over to 03-01). */
+function isCalendarDate(value: string): boolean {
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  return day <= (month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1]!);
+}
+
+/** RFC 4291 §2.2 text forms: eight groups, one "::" for one or more zero groups, optional trailing IPv4. */
+function isIPv6(value: string): boolean {
+  let groups = value;
+  let embedded = 0;
+  const lastColon = value.lastIndexOf(':');
+  if (lastColon !== -1 && value.slice(lastColon + 1).includes('.')) {
+    // A trailing dotted IPv4 address stands for the last two groups.
+    if (!IPV4_REGEX.test(value.slice(lastColon + 1))) return false;
+    groups = value.slice(0, lastColon + 1) + '0';
+    embedded = 1;
+  }
+  const halves = groups.split('::');
+  if (halves.length > 2) return false;
+  const split = (part: string): string[] => (part === '' ? [] : part.split(':'));
+  const all = halves.flatMap(split);
+  if (!all.every((group) => IPV6_SEGMENT_REGEX.test(group))) return false;
+  const count = all.length + embedded;
+  return halves.length === 2 ? count <= 7 : count === 8;
+}
+
 const formatValidators: Record<string, (value: string) => boolean> = {
   email: (value) => EMAIL_REGEX.test(value),
   uri: (value) => {
@@ -32,8 +64,9 @@ const formatValidators: Record<string, (value: string) => boolean> = {
       return false;
     }
   },
-  date: (value) => DATE_REGEX.test(value) && !isNaN(Date.parse(value)),
-  'date-time': (value) => DATETIME_REGEX.test(value) && !isNaN(Date.parse(value)),
+  date: (value) => DATE_REGEX.test(value) && isCalendarDate(value) && !isNaN(Date.parse(value)),
+  'date-time': (value) =>
+    DATETIME_REGEX.test(value) && isCalendarDate(value) && !isNaN(Date.parse(value)),
   uuid: (value) => UUID_REGEX.test(value),
   regex: (value) => {
     try {
@@ -45,23 +78,7 @@ const formatValidators: Record<string, (value: string) => boolean> = {
   },
   hostname: (value) => HOSTNAME_REGEX.test(value) && value.length <= 253,
   'ipv4': (value) => IPV4_REGEX.test(value),
-  'ipv6': (value) => {
-    // Simplified IPv6 validation - supports :: shorthand
-    // Check for obviously invalid patterns
-    if (value.includes(':::') || (value.match(/::/g) || []).length > 1) {
-      return false;
-    }
-    // Expand :: and count hextets
-    const parts = value.split(':');
-    if (parts.length < 2 || parts.length > 8) return false;
-
-    // Check each part
-    for (const part of parts) {
-      if (part === '' || part === '::') continue;
-      if (!IPV6_SEGMENT_REGEX.test(part)) return false;
-    }
-    return true;
-  },
+  'ipv6': isIPv6,
 };
 
 function getType(value: unknown): string {
@@ -70,7 +87,10 @@ function getType(value: unknown): string {
   if (isBoolean(value)) return 'boolean';
   if (isNumber(value)) return Number.isInteger(value) ? 'integer' : 'number';
   if (isString(value)) return 'string';
-  return 'object';
+  if (typeof value === 'number') return 'NaN';
+  if (typeof value === 'object') return 'object';
+  // undefined, function, bigint, symbol: not JSON, so no JSON Schema type matches
+  return typeof value;
 }
 
 type SchemaLike = JsonSchema | boolean;

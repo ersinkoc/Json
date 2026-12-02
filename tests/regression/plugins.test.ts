@@ -16,6 +16,39 @@ const json = createJson();
 json.use(corePlugins, schemaPlugin, repairPlugin, json5Plugin, typePlugin, streamPlugin);
 
 describe('schema', () => {
+  it('values that are not JSON (undefined, functions, NaN, ...) never match a JSON Schema type', () => {
+    const body = { type: 'object', required: ['id'] };
+    for (const value of [undefined, () => 1, NaN, Symbol('s'), 10n]) {
+      expect(json.validate(value, body).valid).toBe(false);
+    }
+    expect(json.validate(undefined, body).errors[0]?.message).toBe('Expected type object, got undefined');
+    expect(json.validate(NaN, { type: 'number' }).valid).toBe(false);
+    expect(json.validate({ id: 1 }, body).valid).toBe(true);
+  });
+
+  it('format date / date-time reject days that do not exist', () => {
+    const date = (s: string) => json.validate(s, { type: 'string', format: 'date' }).valid;
+    const dateTime = (s: string) => json.validate(s, { type: 'string', format: 'date-time' }).valid;
+    expect(date('2024-02-29')).toBe(true);
+    expect(date('2000-02-29')).toBe(true);
+    expect(date('2023-02-29')).toBe(false);
+    expect(date('1900-02-29')).toBe(false);
+    expect(date('2024-02-30')).toBe(false);
+    expect(date('2024-04-31')).toBe(false);
+    expect(dateTime('2024-04-30T10:00:00Z')).toBe(true);
+    expect(dateTime('2024-04-31T10:00:00Z')).toBe(false);
+  });
+
+  it('format ipv6 requires eight groups (or one "::") and accepts a trailing IPv4 address', () => {
+    const ipv6 = (s: string) => json.validate(s, { type: 'string', format: 'ipv6' }).valid;
+    for (const s of ['::', '::1', '1::', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:192.0.2.1', '1:2:3:4:5:6:1.2.3.4']) {
+      expect([s, ipv6(s)]).toEqual([s, true]);
+    }
+    for (const s of ['1:', ':1', '1:2', '1:2:3', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '1:2:3:4:5:6:7:8::', '2001::db8::1', '::ffff:256.0.0.1']) {
+      expect([s, ipv6(s)]).toEqual([s, false]);
+    }
+  });
+
   it('resolves local $ref (definitions, $defs, recursive) instead of accepting everything', () => {
     const schema = {
       definitions: { n: { type: 'number' } },
