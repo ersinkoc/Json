@@ -1,6 +1,6 @@
 # @oxog/json
 
-Zero-dependency JSON toolkit for TypeScript (v1.1.1). ESM and CommonJS.
+Zero-dependency JSON toolkit for TypeScript (v1.3.0). ESM and CommonJS.
 
 ## Install
 
