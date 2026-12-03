@@ -5,6 +5,8 @@ import { setOwn } from '../../utils';
 const DEFAULT_MAX_DEPTH = 512;
 const HEX_DIGITS = /^[0-9a-fA-F]+$/;
 const DECIMAL_LITERAL = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const IDENTIFIER_START = /^[\p{L}\p{Nl}$_]$/u;
+const IDENTIFIER_PART = /^[\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$_\u200C\u200D]$/u;
 
 export interface Parse5Options {
   /** Maximum nesting depth (default 512); exceeding it throws `MaxDepthError`. */
@@ -171,22 +173,31 @@ class Json5Parser {
       return this.parseString();
     }
 
+    // An ECMAScript 5.1 IdentifierName: Unicode letters, digits and \uXXXX escapes.
     let identifier = '';
     while (this.pos < this.text.length) {
-      const c = this.text[this.pos];
-      if (
-        c &&
-        (c === '_' ||
-          c === '$' ||
-          (c >= 'a' && c <= 'z') ||
-          (c >= 'A' && c <= 'Z') ||
-          (c >= '0' && c <= '9' && identifier.length > 0))
-      ) {
-        identifier += c;
-        this.pos++;
+      let c: string;
+      let size: number;
+      const escaped = this.text[this.pos] === '\\';
+      if (escaped) {
+        const hex = this.text.slice(this.pos + 2, this.pos + 6);
+        if (this.text[this.pos + 1] !== 'u' || hex.length !== 4 || !HEX_DIGITS.test(hex)) {
+          throw new JsonParseError('Invalid \\u escape in key', { position: this.pos });
+        }
+        c = String.fromCharCode(parseInt(hex, 16));
+        size = 6;
       } else {
+        c = String.fromCodePoint(this.text.codePointAt(this.pos)!);
+        size = c.length;
+      }
+      if (!(identifier ? IDENTIFIER_PART : IDENTIFIER_START).test(c)) {
+        if (escaped) {
+          throw new JsonParseError('Invalid character in key', { position: this.pos });
+        }
         break;
       }
+      identifier += c;
+      this.pos += size;
     }
 
     if (!identifier) {
@@ -407,7 +418,15 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
   const quote = options.quote ?? '"';
   let currentIndent = '';
 
-  function stringify(v: unknown, depth: number): string {
+  function stringify(v: unknown, depth: number, key = ''): string {
+    // Like JSON.stringify (and json.stringify): toJSON() first, so a Date becomes its ISO string
+    if (
+      v !== null &&
+      (typeof v === 'object' || typeof v === 'bigint') &&
+      typeof (v as { toJSON?: unknown }).toJSON === 'function'
+    ) {
+      v = (v as { toJSON: (key: string) => unknown }).toJSON(key);
+    }
     if (v === null) return 'null';
     if (v === undefined) return 'null';
     if (typeof v === 'boolean') return v ? 'true' : 'false';
@@ -416,6 +435,8 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
       if (!Number.isFinite(v)) return v > 0 ? 'Infinity' : '-Infinity';
       return String(v);
     }
+    // A bare number, as json.stringify writes it
+    if (typeof v === 'bigint') return String(v);
     if (typeof v === 'string') {
       let result = quote;
       for (const ch of v) {
@@ -458,7 +479,7 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
     if (Array.isArray(v)) {
       if (v.length === 0) return '[]';
       if (indent) currentIndent += indent;
-      const items = v.map((item) => currentIndent + stringify(item, depth + 1));
+      const items = v.map((item, i) => currentIndent + stringify(item, depth + 1, String(i)));
       if (indent) currentIndent = currentIndent.slice(0, -indent.length);
       return (
         '[' +
@@ -476,7 +497,9 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
       if (indent) currentIndent += indent;
       const items = keys.map((key) => {
         const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : stringify(key, depth + 1);
-        return currentIndent + keyStr + ':' + (indent ? ' ' : '') + stringify(obj[key], depth + 1);
+        return (
+          currentIndent + keyStr + ':' + (indent ? ' ' : '') + stringify(obj[key], depth + 1, key)
+        );
       });
       if (indent) currentIndent = currentIndent.slice(0, -indent.length);
       return (
