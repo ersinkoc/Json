@@ -1,5 +1,5 @@
 import type { JsonKernel, JsonPlugin, Json5Options } from '../../types';
-import { JsonParseError, MaxDepthError } from '../../errors';
+import { CircularReferenceError, JsonParseError, MaxDepthError } from '../../errors';
 import { setOwn } from '../../utils';
 
 const DEFAULT_MAX_DEPTH = 512;
@@ -413,10 +413,17 @@ class Json5Parser {
 }
 
 function stringifyJson5(value: unknown, options: Json5Options = {}): string {
-  const indent =
-    typeof options.indent === 'number' ? ' '.repeat(options.indent) : (options.indent ?? '');
+  // `space` is the json5 package's name for the indent
+  const indentOption = options.indent ?? options.space;
+  const indent = typeof indentOption === 'number' ? ' '.repeat(indentOption) : (indentOption ?? '');
   const quote = options.quote ?? '"';
+  const ascii = options.ascii === true;
   let currentIndent = '';
+  /** Objects and arrays being written (the current path), to detect cycles */
+  const path = new Set<object>();
+  /** Values an object member is left out for, like JSON.stringify */
+  const omitted = (v: unknown): boolean =>
+    v === undefined || typeof v === 'function' || typeof v === 'symbol';
 
   function stringify(v: unknown, depth: number, key = ''): string {
     // Like JSON.stringify (and json.stringify): toJSON() first, so a Date becomes its ISO string
@@ -439,7 +446,9 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
     if (typeof v === 'bigint') return String(v);
     if (typeof v === 'string') {
       let result = quote;
-      for (const ch of v) {
+      const chars = [...v];
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i]!;
         switch (ch) {
           case '\b':
             result += '\\b';
@@ -460,7 +469,8 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
             result += '\\v';
             break;
           case '\0':
-            result += '\\0';
+            // `\0` followed by a digit would be a (forbidden) legacy octal escape
+            result += /[0-9]/.test(chars[i + 1] ?? '') ? '\\x00' : '\\0';
             break;
           case '\\':
             result += '\\\\';
@@ -469,18 +479,30 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
             result += '\\' + quote;
             break;
           default:
-            result += ch;
+            if (ascii && ch > '\x7e') {
+              for (let unit = 0; unit < ch.length; unit++) {
+                result += '\\u' + ch.charCodeAt(unit).toString(16).padStart(4, '0');
+              }
+            } else {
+              result += ch;
+            }
         }
       }
       result += quote;
       return result;
     }
 
+    if (typeof v === 'object' && path.has(v)) {
+      throw new CircularReferenceError({ path: key });
+    }
+
     if (Array.isArray(v)) {
       if (v.length === 0) return '[]';
+      path.add(v);
       if (indent) currentIndent += indent;
       const items = v.map((item, i) => currentIndent + stringify(item, depth + 1, String(i)));
       if (indent) currentIndent = currentIndent.slice(0, -indent.length);
+      path.delete(v);
       return (
         '[' +
         (indent ? '\n' : '') +
@@ -492,8 +514,9 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
 
     if (typeof v === 'object') {
       const obj = v as Record<string, unknown>;
-      const keys = Object.keys(obj);
+      const keys = Object.keys(obj).filter((key) => !omitted(obj[key]));
       if (keys.length === 0) return '{}';
+      path.add(obj);
       if (indent) currentIndent += indent;
       const items = keys.map((key) => {
         const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : stringify(key, depth + 1);
@@ -502,6 +525,7 @@ function stringifyJson5(value: unknown, options: Json5Options = {}): string {
         );
       });
       if (indent) currentIndent = currentIndent.slice(0, -indent.length);
+      path.delete(obj);
       return (
         '{' +
         (indent ? '\n' : '') +

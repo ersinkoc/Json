@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `parse5` accepts the unquoted keys JSON5 allows (ECMAScript 5.1 identifier names): non-ASCII letters such as `{ café: 1 }` and `\uXXXX` escapes such as `{ \u0061b: 1 }` threw a `JsonParseError`.
 - `stringify5` calls `toJSON()` like `stringify` does, so a `Date` is written as its ISO string instead of `{}`, and writes a `BigInt` as a number (as `stringify` does) instead of `null`.
+- `stringify5` leaves out `undefined`, function and symbol members (writing them as `null` only in arrays) like `JSON.stringify`, instead of writing `null`; throws `CircularReferenceError` for a cycle instead of overflowing the stack; no longer writes `\0` before a digit (a legacy octal escape the JSON5 grammar forbids, now `\x00`); and honours its `ascii` (escape non-ASCII characters) and `space` (alias of `indent`) options, which were ignored.
 
 ## [1.3.1] - 2026-12-02
 
