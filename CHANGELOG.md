@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-03
+
 ### Security
 - The schema plugin's `format: 'email'` check took quadratic time on a long value whose domain is made of many dots and fails at the end, so validating untrusted input could block the event loop for seconds. The check now runs in linear time and accepts exactly the same values.
 - `parse5` took quadratic time to reject a long malformed number (a run of digits followed by an incomplete exponent), so parsing untrusted JSON5 could block the event loop for seconds. Numbers are now checked in linear time; the accepted number syntax is unchanged.
