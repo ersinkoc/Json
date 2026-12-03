@@ -4,7 +4,9 @@ import { setOwn } from '../../utils';
 
 const DEFAULT_MAX_DEPTH = 512;
 const HEX_DIGITS = /^[0-9a-fA-F]+$/;
-const DECIMAL_LITERAL = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+// Same language as /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/, whose `\d+\.?\d*` split a
+// digit run every possible way (quadratic time on a long invalid number).
+const DECIMAL_LITERAL = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const IDENTIFIER_START = /^[\p{L}\p{Nl}$_]$/u;
 const IDENTIFIER_PART = /^[\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$_\u200C\u200D]$/u;
 

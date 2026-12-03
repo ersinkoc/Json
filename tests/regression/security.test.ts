@@ -143,3 +143,22 @@ describe('prototype pollution', () => {
     ).toBe(false);
   });
 });
+
+describe('regular expression denial of service', () => {
+  it('format "email" rejects a long dotted domain in linear time', () => {
+    const schema = { type: 'string', format: 'email' } as const;
+    const value = 'a@' + '.'.repeat(30_000) + '\n';
+    const start = performance.now();
+    expect(json.validate(value, schema).valid).toBe(false);
+    expect(performance.now() - start).toBeLessThan(200);
+    expect(json.validate('a@...', schema).valid).toBe(true);
+    expect(json.validate('a@b.', schema).valid).toBe(false);
+  });
+
+  it('parse5 rejects a long invalid number in linear time', () => {
+    const start = performance.now();
+    expect(() => json.parse5('[' + '1'.repeat(30_000) + 'e]')).toThrow(/Invalid number/);
+    expect(performance.now() - start).toBeLessThan(200);
+    expect(json.parse5('[5., .5, 1.5e3]')).toEqual([5, 0.5, 1500]);
+  });
+});

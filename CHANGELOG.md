@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- The schema plugin's `format: 'email'` check took quadratic time on a long value whose domain is made of many dots and fails at the end, so validating untrusted input could block the event loop for seconds. The check now runs in linear time and accepts exactly the same values.
+- `parse5` took quadratic time to reject a long malformed number (a run of digits followed by an incomplete exponent), so parsing untrusted JSON5 could block the event loop for seconds. Numbers are now checked in linear time; the accepted number syntax is unchanged.
+
 ### Fixed
 - `parse5` accepts the unquoted keys JSON5 allows (ECMAScript 5.1 identifier names): non-ASCII letters such as `{ café: 1 }` and `\uXXXX` escapes such as `{ \u0061b: 1 }` threw a `JsonParseError`.
 - `stringify5` calls `toJSON()` like `stringify` does, so a `Date` is written as its ISO string instead of `{}`, and writes a `BigInt` as a number (as `stringify` does) instead of `null`.

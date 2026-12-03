@@ -29,7 +29,9 @@ function getRegex(pattern: string): RegExp {
 }
 
 // Pre-compiled regex patterns for format validators (performance optimization)
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Same language as /^[^\s@]+@[^\s@]+\.[^\s@]+$/, which took quadratic time on a
+// long dotted domain: the lookahead checks the rest once, the dot search backtracks once.
+const EMAIL_REGEX = /^[^\s@]+@(?=[^\s@]+$)[^\s@]+\.[^\s@]/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
