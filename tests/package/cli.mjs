@@ -69,6 +69,13 @@ try {
   assert.equal(bad.code, 2);
   assert.match(bad.err, /Unknown option/);
   assert.equal(run(['nope']).code, 1);
+  // Object.prototype names are not commands (they used to crash or print help for "Object")
+  const ctor = run(['constructor']);
+  assert.equal(ctor.code, 1);
+  assert.match(ctor.err, /Unknown command: constructor/);
+  const helpCtor = run(['help', 'toString']);
+  assert.equal(helpCtor.code, 0, helpCtor.err);
+  assert.match(helpCtor.out, /Commands:/);
   assert.equal(run(['format', join(dir, 'missing.json')]).code, 1);
 } finally {
   rmSync(dir, { recursive: true, force: true });

@@ -6,6 +6,7 @@ import { diffPlugin, patchPlugin } from '../../src/plugins/optional/diff.plugin'
 import { immutablePlugin } from '../../src/plugins/optional/immutable.plugin';
 import { json5Plugin } from '../../src/plugins/optional/json5.plugin';
 import { schemaPlugin } from '../../src/plugins/optional/schema.plugin';
+import { typePlugin } from '../../src/plugins/optional/type.plugin';
 import { deepClone } from '../../src/utils';
 
 const json = createJson();
@@ -16,7 +17,8 @@ json.use(
   patchPlugin,
   immutablePlugin,
   json5Plugin,
-  schemaPlugin
+  schemaPlugin,
+  typePlugin
 );
 
 const proto = Object.prototype as Record<string, unknown>;
@@ -133,6 +135,16 @@ describe('prototype pollution', () => {
       expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
     }
     expect(json.pick({}, ['constructor'])).toEqual({});
+    expectNotPolluted();
+  });
+
+  it('infer keeps a "__proto__" key as a property', () => {
+    expect(json.infer(JSON.parse('{"__proto__":{"a":1},"b":2}'), { name: 'T' })).toBe(
+      'interface T {\n  __proto__: { a: number };\n  b: number;\n}'
+    );
+    expect(json.infer(JSON.parse('{"__proto__":5}'), { name: 'T' })).toContain(
+      '__proto__: number;'
+    );
     expectNotPolluted();
   });
 

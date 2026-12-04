@@ -138,7 +138,8 @@ interface CommandRegistry {
 // Command Registry
 // ============================================================================
 
-const commands: CommandRegistry = {};
+// Null prototype: `oxog-json constructor` / `help toString` must not find Object.prototype members.
+const commands: CommandRegistry = Object.create(null) as CommandRegistry;
 
 function registerCommand(command: Command): void {
   commands[command.name] = command;

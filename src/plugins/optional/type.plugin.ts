@@ -1,5 +1,5 @@
 import type { JsonKernel, JsonPlugin, InferOptions } from '../../types';
-import { isObject, isArray, isString, isNumber, isBoolean, isNull } from '../../utils';
+import { isObject, isArray, isString, isNumber, isBoolean, isNull, setOwn } from '../../utils';
 
 interface TypeInfo {
   type: string;
@@ -41,7 +41,7 @@ function inferType(value: unknown): TypeInfo {
     const children: Record<string, TypeInfo> = {};
 
     for (const key of Object.keys(value)) {
-      children[key] = inferType(value[key]);
+      setOwn(children, key, inferType(value[key]));
     }
 
     return { type: 'object', optional: false, children };

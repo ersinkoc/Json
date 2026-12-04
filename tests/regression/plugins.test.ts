@@ -474,3 +474,41 @@ describe('version', () => {
     expect(VERSION).toBe(pkg.version);
   });
 });
+
+describe('async plugin hooks and event handlers that reject', () => {
+  it('report through onError / console.error instead of an unhandled rejection', async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const unhandled: unknown[] = [];
+    const probe = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', probe);
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const onError = vi.fn();
+      const json = createJson({ onError });
+      await json.init();
+      json.use({
+        name: 'failing',
+        version: '1.0.0',
+        install() {},
+        onInit: () => Promise.reject(new Error('init failed')),
+        onDestroy: () => Promise.reject(new Error('destroy failed')),
+      } satisfies JsonPlugin);
+      await tick();
+      json.unload('failing');
+      const handlerError = new Error('handler failed');
+      json.on('custom', () => Promise.reject(handlerError));
+      json.emit('custom');
+      await tick();
+      await tick();
+      expect(unhandled).toEqual([]);
+      expect(onError.mock.calls.map(([e]) => (e as Error).message)).toEqual([
+        'Plugin "failing" onInit failed: init failed',
+        'Plugin "failing" onDestroy failed: destroy failed',
+      ]);
+      expect(errSpy).toHaveBeenCalledWith('Error in event handler for "custom":', handlerError);
+    } finally {
+      errSpy.mockRestore();
+      process.off('unhandledRejection', probe);
+    }
+  });
+});

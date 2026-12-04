@@ -85,6 +85,11 @@ function missingPluginMethod(method: string): unknown {
 
 type EventHandler = (...args: unknown[]) => void;
 
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as { then?: unknown }).then === 'function';
+
 class SimpleEventEmitter {
   private handlers: Map<string, Set<EventHandler>> = new Map();
 
@@ -108,11 +113,16 @@ class SimpleEventEmitter {
   emit(event: string, data?: unknown): void {
     const handlers = this.handlers.get(event);
     if (handlers) {
+      const report = (e: unknown): void => {
+        console.error(`Error in event handler for "${event}":`, e);
+      };
       for (const handler of handlers) {
         try {
-          handler(data);
+          const result: unknown = handler(data);
+          // An async handler's rejection is reported like a throw, not left unhandled.
+          if (isThenable(result)) result.then(undefined, report);
         } catch (e) {
-          console.error(`Error in event handler for "${event}":`, e);
+          report(e);
         }
       }
     }
@@ -152,7 +162,7 @@ export class JsonKernelImpl<TContext = unknown>
     if (this.initialized) {
       for (const plugin of flat) {
         if (plugin.onInit) {
-          void plugin.onInit(this.context);
+          this.reportAsyncHook(plugin.name, 'onInit', plugin.onInit(this.context));
         }
       }
     }
@@ -207,7 +217,7 @@ export class JsonKernelImpl<TContext = unknown>
     const plugin = this.plugins.get(name);
     if (plugin) {
       if (plugin.onDestroy) {
-        void plugin.onDestroy();
+        this.reportAsyncHook(name, 'onDestroy', plugin.onDestroy());
       }
       this.plugins.delete(name);
       this.emit('plugin:unloaded', { name });
@@ -302,6 +312,20 @@ export class JsonKernelImpl<TContext = unknown>
 
   getPlugin(name: string): JsonPlugin<TContext> | undefined {
     return this.plugins.get(name);
+  }
+
+  /** Hooks that cannot be awaited here report a rejection through {@link handleError}. */
+  private reportAsyncHook(pluginName: string, hook: string, result: unknown): void {
+    if (!isThenable(result)) return;
+    result.then(undefined, (e: unknown) => {
+      this.handleError(
+        new PluginError(
+          `Plugin "${pluginName}" ${hook} failed: ${e instanceof Error ? e.message : String(e)}`,
+          pluginName,
+          { originalError: e }
+        )
+      );
+    });
   }
 
   handleError(error: Error): void {
