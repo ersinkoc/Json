@@ -1,6 +1,6 @@
 {
   "name": "@oxog/json",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Zero-dependency JSON Swiss Army Knife — parse, query, transform, diff, validate, stream, and repair with micro-kernel plugin architecture",
   "type": "module",
   "main": "./dist/index.cjs",
