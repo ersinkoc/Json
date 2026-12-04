@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `infer` dropped the type name when the JSON root is an array or a primitive: `oxog-json infer users.json --name Users` (and `json.infer(data, { name: 'Users' })`) printed only `{ id: number; name: string }[]`, so no `Users` type existed and a file written with `-o types.ts` did not compile. A named or exported array/primitive root is now a type alias, `export type Users = { id: number; name: string }[];`; object roots and calls without `name`/`export` are unchanged.
+
 ## [1.3.3] - 2026-12-04
 
 ### Fixed

@@ -48,6 +48,10 @@ try {
   assert.equal(run(['minify'], '[1, 2]').out, '[1,2]\n');
   assert.equal(run(['query', data, '$.a.c']).out, '[\n  2\n]\n');
   assert.match(run(['infer', data, '--name', 'UserType']).out, /export interface UserType/);
+  assert.equal(
+    run(['infer', '--name', 'Users'], '[{"id":1}]').out,
+    'export type Users = { id: number }[];\n'
+  );
 
   // A UTF-8 byte order mark (Windows editors, PowerShell) is not part of the JSON
   const bom = join(dir, 'bom.json');

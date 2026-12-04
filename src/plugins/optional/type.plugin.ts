@@ -174,20 +174,30 @@ export function createTypePlugin(): JsonPlugin {
        * // =>   id: number;
        * // =>   name: string;
        * // => }
+       *
+       * // An array (or primitive) root becomes a type alias with that name
+       * json.infer([{ id: 1 }], { name: 'Users', export: true });
+       * // => export type Users = { id: number }[];
        * ```
        */
       kernel.register(
         'infer',
         (data: unknown, options?: InferOptions): string => {
-          const name = options?.name ?? 'Root';
-
           const typeInfo = inferType(data);
 
-          if (typeInfo.type === 'array' || typeInfo.type === 'object') {
-            return typeToString(typeInfo, name, options);
+          if (typeInfo.type === 'object') {
+            return typeToString(typeInfo, options?.name ?? 'Root', options);
           }
 
-          return typeToString(typeInfo, name, options);
+          // Arrays and primitives have no interface form: without a name or
+          // `export` the result stays a bare type expression (`number[]`); with
+          // either, it is a named type alias (`type Users = { ... }[];`).
+          const type = typeToString(typeInfo, undefined, options);
+          if (!options?.name && !options?.export) {
+            return type;
+          }
+          const name = options.name || 'Root';
+          return `${options.export ? 'export ' : ''}type ${name} = ${type};`;
         },
         'type'
       );

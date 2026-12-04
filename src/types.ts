@@ -267,7 +267,13 @@ export interface JsonConfig {
 }
 
 export interface InferOptions {
+  /**
+   * Name of the generated type (default `'Root'`). An object root becomes
+   * `interface <name>`; an array or primitive root becomes `type <name> = ...;`
+   * when `name` or `export` is set, and a bare type expression otherwise.
+   */
   name?: string;
+  /** Prefix the generated declaration with `export`. */
   export?: boolean;
   union?: boolean;
 }

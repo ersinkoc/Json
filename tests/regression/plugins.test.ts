@@ -253,6 +253,24 @@ describe('type inference', () => {
     expect(json.infer([[1, 'a'], 2])).toBe('((number | string)[] | number)[]');
     expect(json.infer([1, 2])).toBe('number[]');
   });
+
+  it('names an array or primitive root as a type alias instead of dropping the name', () => {
+    const users = [
+      { id: 1, name: 'a' },
+      { id: 2, name: 'b' },
+    ];
+    expect(json.infer(users, { name: 'Users' })).toBe(
+      'type Users = { id: number; name: string }[];'
+    );
+    // What the CLI's `infer --name Users` passes
+    expect(json.infer(users, { name: 'Users', export: true })).toBe(
+      'export type Users = { id: number; name: string }[];'
+    );
+    expect(json.infer([1, 'a'], { export: true })).toBe('export type Root = (number | string)[];');
+    expect(json.infer('x', { name: 'Name' })).toBe('type Name = string;');
+    // Without a name or export: the bare type, as before
+    expect(json.infer(users)).toBe('{ id: number; name: string }[]');
+  });
 });
 
 describe('kernel', () => {

@@ -217,6 +217,13 @@ json.use(typePlugin);
 
 const result = json.infer({ name: 'Alice', age: 30 }, { name: 'Person' });
 // 'interface Person {\n  name: string;\n  age: number;\n}'
+
+// An array (or primitive) root has no interface form: with a name or
+// `export: true` it becomes a named type alias, otherwise a bare type.
+json.infer([{ id: 1, name: 'Alice' }], { name: 'Users', export: true });
+// 'export type Users = { id: number; name: string }[];'
+json.infer([1, 2]);
+// 'number[]'
 ```
 
 ### Streaming

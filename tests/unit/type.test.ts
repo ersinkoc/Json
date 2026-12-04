@@ -167,7 +167,8 @@ describe('type plugin', () => {
     it('should handle array with union types and options', () => {
       const data = [1, 'string', true];
       const result = json.infer(data, { name: 'Mixed', export: true });
-      // Union types are formatted inline without interface declaration
+      // A named array root is a type alias, not an interface
+      expect(result).toBe('export type Mixed = (number | string | boolean)[];');
       expect(result).toContain(' | ');
       expect(result).toContain('number');
       expect(result).toContain('string');

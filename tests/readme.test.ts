@@ -162,6 +162,10 @@ describe('README examples', () => {
     expect(j.infer({ name: 'Alice', age: 30 }, { name: 'Person' })).toBe(
       'interface Person {\n  name: string;\n  age: number;\n}'
     );
+    expect(j.infer([{ id: 1, name: 'Alice' }], { name: 'Users', export: true })).toBe(
+      'export type Users = { id: number; name: string }[];'
+    );
+    expect(j.infer([1, 2])).toBe('number[]');
   });
 
   it('Options tables', () => {
