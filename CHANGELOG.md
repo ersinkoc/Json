@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-04
+
 ### Fixed
 - `infer` (and `oxog-json infer`) dropped a `"__proto__"` key of the data: `{"__proto__":{"a":1},"b":2}` produced a type with only `b`. The key is now kept like any other (`__proto__: { a: number };`), as `parse`, `clone` and `merge` already do.
 - CLI: command names that are `Object.prototype` members were looked up as commands: `oxog-json help constructor` crashed with `TypeError: mainCmd.examples is not iterable`, and `oxog-json toString` failed with `command.handler is not a function` instead of `Unknown command: toString`. They are now unknown commands.
