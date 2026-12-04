@@ -271,10 +271,18 @@ export interface InferOptions {
    * Name of the generated type (default `'Root'`). An object root becomes
    * `interface <name>`; an array or primitive root becomes `type <name> = ...;`
    * when `name` or `export` is set, and a bare type expression otherwise.
+   * An empty string counts as unset. Anything that is not a valid TypeScript
+   * type name (`my-type`, `1abc`, a reserved word such as `class`, a built-in
+   * type such as `string`) throws a `TypeError`.
    */
   name?: string;
   /** Prefix the generated declaration with `export`. */
   export?: boolean;
+  /**
+   * @deprecated Has no effect and never had one; it is ignored by `infer()`.
+   * Arrays always get a union element type when their items differ
+   * (`(number | string)[]`).
+   */
   union?: boolean;
 }
 

@@ -289,11 +289,27 @@ json.infer(data: unknown | unknown[], options?: InferOptions): string
 **Options**:
 ```typescript
 interface InferOptions {
-  name?: string;        // Interface name (default: 'Root')
+  name?: string;        // Type name (default: 'Root'); must be a valid TypeScript type name
   export?: boolean;     // Add export keyword
-  union?: boolean;      // Create unions for multiple samples
+  union?: boolean;      // Deprecated: has no effect (ignored)
 }
 ```
+
+An object root becomes an interface; nested objects are written inline on one line:
+
+```typescript
+json.infer({ name: 'John', address: { city: 'Istanbul' } }, { name: 'User' });
+// interface User {
+//   name: string;
+//   address: { city: string };
+// }
+```
+
+An array or primitive root becomes `type <name> = ...;` when `name` or `export`
+is set (`export type Users = { id: number }[];`), and a bare type expression
+otherwise (`number[]`). A `name` that is not a valid TypeScript type name
+(`my-type`, `1abc`, `class`, `string`) throws a `TypeError`; the CLI prints the
+error and exits with code 1.
 
 #### 13. Immutable Plugin
 

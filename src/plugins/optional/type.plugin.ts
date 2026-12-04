@@ -139,6 +139,33 @@ function typeToString(typeInfo: TypeInfo, name?: string, options?: InferOptions)
   }
 }
 
+// Words TypeScript does not accept as an interface or type alias name: reserved
+// words (strict mode and modules included, since `export` makes the output a
+// module) and the predefined type names.
+const RESERVED_TYPE_NAMES = new Set(
+  (
+    'break case catch class const continue debugger default delete do else enum export ' +
+    'extends false finally for function if import in instanceof new null return super ' +
+    'switch this throw true try typeof var void while with ' +
+    'implements interface let package private protected public static yield await ' +
+    'any unknown never number bigint boolean string symbol object undefined'
+  ).split(' ')
+);
+const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u;
+
+/** The declaration name: `'Root'` when unset or empty, otherwise a valid TS type name. */
+function resolveName(name: unknown): string {
+  if (name === undefined || name === null || name === '') {
+    return 'Root';
+  }
+  if (typeof name !== 'string' || !IDENTIFIER.test(name) || RESERVED_TYPE_NAMES.has(name)) {
+    throw new TypeError(
+      `Invalid type name ${JSON.stringify(name)}: expected a TypeScript identifier that is not a reserved word or built-in type (e.g. "User")`
+    );
+  }
+  return name;
+}
+
 export function createTypePlugin(): JsonPlugin {
   return {
     name: 'type',
@@ -162,11 +189,9 @@ export function createTypePlugin(): JsonPlugin {
        * // => interface Root {
        * // =>   name: string;
        * // =>   age: number;
-       * // =>   address: {
-       * // =>     city: string;
-       * // =>     country: string;
-       * // =>   };
+       * // =>   address: { city: string; country: string };
        * // => }
+       * // (nested objects are written inline, on one line)
        *
        * // With custom name and export
        * json.infer({ id: 1, name: 'Product' }, { name: 'Product', export: true });
@@ -178,15 +203,20 @@ export function createTypePlugin(): JsonPlugin {
        * // An array (or primitive) root becomes a type alias with that name
        * json.infer([{ id: 1 }], { name: 'Users', export: true });
        * // => export type Users = { id: number }[];
+       *
+       * // `name` must be a valid TypeScript type name
+       * json.infer({ id: 1 }, { name: 'my-type' });
+       * // => throws TypeError: Invalid type name "my-type": ...
        * ```
        */
       kernel.register(
         'infer',
         (data: unknown, options?: InferOptions): string => {
+          const name = resolveName(options?.name);
           const typeInfo = inferType(data);
 
           if (typeInfo.type === 'object') {
-            return typeToString(typeInfo, options?.name ?? 'Root', options);
+            return typeToString(typeInfo, name, options);
           }
 
           // Arrays and primitives have no interface form: without a name or
@@ -196,7 +226,6 @@ export function createTypePlugin(): JsonPlugin {
           if (!options?.name && !options?.export) {
             return type;
           }
-          const name = options.name || 'Root';
           return `${options.export ? 'export ' : ''}type ${name} = ${type};`;
         },
         'type'

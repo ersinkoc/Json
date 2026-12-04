@@ -224,6 +224,11 @@ json.infer([{ id: 1, name: 'Alice' }], { name: 'Users', export: true });
 // 'export type Users = { id: number; name: string }[];'
 json.infer([1, 2]);
 // 'number[]'
+
+// Nested objects are written inline; `name` must be a valid TypeScript type
+// name (`my-type` or `class` throws a TypeError).
+json.infer({ id: 1, tags: ['a'], owner: { name: 'Alice' } }, { name: 'Item' });
+// 'interface Item {\n  id: number;\n  tags: string[];\n  owner: { name: string };\n}'
 ```
 
 ### Streaming

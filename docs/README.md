@@ -175,10 +175,7 @@ const parsed = json.parse5(json5);
 json.use(typePlugin);
 
 const result = json.infer({ name: 'Alice', age: 30 }, { name: 'Person' });
-// {
-//   type: 'object',
-//   typescript: 'interface Person {\n  name: string;\n  age: number;\n}'
-// }
+// 'interface Person {\n  name: string;\n  age: number;\n}'
 ```
 
 ## CLI

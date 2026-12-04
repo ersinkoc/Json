@@ -52,6 +52,10 @@ try {
     run(['infer', '--name', 'Users'], '[{"id":1}]').out,
     'export type Users = { id: number }[];\n'
   );
+  const badName = run(['infer', '--name', 'my-type'], '{"a":1}');
+  assert.equal(badName.code, 1);
+  assert.equal(badName.out, '');
+  assert.match(badName.err, /Invalid type name "my-type"/);
 
   // A UTF-8 byte order mark (Windows editors, PowerShell) is not part of the JSON
   const bom = join(dir, 'bom.json');

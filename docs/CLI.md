@@ -137,7 +137,7 @@ oxog-json infer data.json -n User -o types.ts
 A JSON object becomes `export interface <name> { ... }`; an array or a primitive becomes a type alias, e.g. `export type Users = { id: number; name: string }[];` for `--name Users` and an array of user objects.
 
 **Options:**
-- `-n, --name <name>` - Type name (default: GeneratedType)
+- `-n, --name <name>` - Type name (default: GeneratedType). It must be a valid TypeScript type name: `my-type`, `1abc` or a reserved word such as `class` is rejected with an error and exit code 1.
 - `-o, --output <file>` - Output file path
 
 ### flatten

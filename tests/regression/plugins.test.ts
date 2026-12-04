@@ -271,6 +271,23 @@ describe('type inference', () => {
     // Without a name or export: the bare type, as before
     expect(json.infer(users)).toBe('{ id: number; name: string }[]');
   });
+
+  it('rejects a name that is not a valid TypeScript type name', () => {
+    const roots = [{ a: 1 }, [{ a: 1 }], 'x'];
+    for (const name of ['my-type', '1abc', 'a b', 'class', 'let', 'await', 'string', 'undefined'])
+      for (const data of roots) {
+        expect(() => json.infer(data, { name, export: true }), name).toThrow(TypeError);
+        expect(() => json.infer(data, { name }), name).toThrow(`Invalid type name "${name}"`);
+      }
+    expect(() => json.infer({}, { name: 1 as unknown as string })).toThrow(TypeError);
+    // Valid names, including non-ASCII, `_`, `$` and contextual keywords
+    for (const name of ['User', 'Café', '_x', '$y', 'type'])
+      expect(json.infer({ a: 1 }, { name })).toBe(`interface ${name} {\n  a: number;\n}`);
+    // An empty name means the default, for every root
+    expect(json.infer({ a: 1 }, { name: '' })).toBe('interface Root {\n  a: number;\n}');
+    expect(json.infer([1], { name: '', export: true })).toBe('export type Root = number[];');
+    expect(json.infer([1], { name: '' })).toBe('number[]');
+  });
 });
 
 describe('kernel', () => {

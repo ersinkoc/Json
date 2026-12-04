@@ -166,6 +166,10 @@ describe('README examples', () => {
       'export type Users = { id: number; name: string }[];'
     );
     expect(j.infer([1, 2])).toBe('number[]');
+    expect(j.infer({ id: 1, tags: ['a'], owner: { name: 'Alice' } }, { name: 'Item' })).toBe(
+      'interface Item {\n  id: number;\n  tags: string[];\n  owner: { name: string };\n}'
+    );
+    expect(() => j.infer({ id: 1 }, { name: 'my-type' })).toThrow(TypeError);
   });
 
   it('Options tables', () => {

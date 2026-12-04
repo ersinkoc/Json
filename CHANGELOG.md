@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `infer` dropped the type name when the JSON root is an array or a primitive: `oxog-json infer users.json --name Users` (and `json.infer(data, { name: 'Users' })`) printed only `{ id: number; name: string }[]`, so no `Users` type existed and a file written with `-o types.ts` did not compile. A named or exported array/primitive root is now a type alias, `export type Users = { id: number; name: string }[];`; object roots and calls without `name`/`export` are unchanged.
+- `infer` pasted any `name` into the declaration, so `oxog-json infer --name my-type` (or `1abc`, `class`, `string`, ...) printed TypeScript that does not compile and still exited 0; the same applied to `json.infer()` and the MCP server's `json_infer_type`. A name that is not a valid TypeScript type name now throws a `TypeError` (the CLI prints the error and exits 1). An empty name still means the default, now also for object roots, which printed `interface  {`.
+- Docs: `InferOptions.union` is marked deprecated; it never had an effect. The `infer` examples now show nested objects inline on one line, as `infer` writes them.
 
 ## [1.3.3] - 2026-12-04
 
