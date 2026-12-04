@@ -49,6 +49,13 @@ try {
   assert.equal(run(['query', data, '$.a.c']).out, '[\n  2\n]\n');
   assert.match(run(['infer', data, '--name', 'UserType']).out, /export interface UserType/);
 
+  // A UTF-8 byte order mark (Windows editors, PowerShell) is not part of the JSON
+  const bom = join(dir, 'bom.json');
+  writeFileSync(bom, '\uFEFF{"b":1,"a":{"d":1,"c":2}}\r\n');
+  assert.equal(run(['minify', bom]).out, '{"b":1,"a":{"d":1,"c":2}}\n');
+  assert.equal(run(['minify'], '\uFEFF[1]').out, '[1]\n');
+  assert.equal(run(['diff', bom, data, '-i', '0']).out, '[]\n');
+
   // Usage errors
   const bad = run(['format', data, '--bogus']);
   assert.equal(bad.code, 2);

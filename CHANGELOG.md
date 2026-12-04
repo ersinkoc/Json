@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `infer` wrote an array whose items have different types as `number | string[]`, which TypeScript reads as `number | (string[])`; union item types are now parenthesized: `(number | string)[]`.
+- CLI: files and stdin that start with a UTF-8 byte order mark (as many Windows editors and PowerShell write them) failed with `Unexpected character '\uFEFF'`; a leading byte order mark is now ignored for every input file (`format`, `diff`, `patch`, `validate --schema`, `merge`, ...).
+
 ## [1.3.2] - 2026-12-03
 
 ### Security

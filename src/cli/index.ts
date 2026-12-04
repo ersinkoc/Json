@@ -151,9 +151,21 @@ function registerCommand(command: Command): void {
 // Input/Output Utilities
 // ============================================================================
 
+/**
+ * Reads a UTF-8 text file. A leading byte order mark (written by many Windows
+ * editors) is not part of the JSON text and is dropped.
+ */
+function readTextFile(file: string): string {
+  return stripBom(readFileSync(file, 'utf-8'));
+}
+
+function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
 async function readInput(file?: string): Promise<string> {
   if (file) {
-    return readFileSync(file, 'utf-8');
+    return readTextFile(file);
   }
 
   if (!process.stdin.isTTY) {
@@ -162,7 +174,7 @@ async function readInput(file?: string): Promise<string> {
       process.stdin.setEncoding('utf-8');
       // setEncoding() above: chunks are strings
       process.stdin.on('data', (chunk: string) => (data += chunk));
-      process.stdin.on('end', () => resolve(data));
+      process.stdin.on('end', () => resolve(stripBom(data)));
       process.stdin.on('error', reject);
     });
   }
@@ -372,8 +384,8 @@ registerCommand({
       writeError('Two files required for diff', 1);
     }
 
-    const data1 = json.parse(readFileSync(file1, 'utf-8'));
-    const data2 = json.parse(readFileSync(file2, 'utf-8'));
+    const data1 = json.parse(readTextFile(file1));
+    const data2 = json.parse(readTextFile(file2));
 
     const patch = json.diff(data1, data2);
     const result = json.stringify(patch, { indent });
@@ -414,8 +426,8 @@ registerCommand({
       writeError('Two files required: data file and patch file', 1);
     }
 
-    const data = json.parse(readFileSync(file, 'utf-8'));
-    const patchOps = json.parse(readFileSync(patchFile, 'utf-8')) as JsonPatchOperation[];
+    const data = json.parse(readTextFile(file));
+    const patchOps = json.parse(readTextFile(patchFile)) as JsonPatchOperation[];
 
     const result = json.patch(data, patchOps);
     const outputStr = json.stringify(result, { indent });
@@ -448,7 +460,7 @@ registerCommand({
 
     const data = await readInput(ctx.input);
     const parsed = json.parse(data);
-    const schema = json.parse(readFileSync(schemaFile, 'utf-8')) as JsonSchema;
+    const schema = json.parse(readTextFile(schemaFile)) as JsonSchema;
 
     const result = json.validate(parsed, schema);
 
@@ -651,7 +663,7 @@ registerCommand({
     const output = ctx.options.output as string | undefined;
     const indent = (ctx.options.indent as number) ?? 2;
 
-    const objects = ctx.args.map((file) => json.parse(readFileSync(file, 'utf-8')));
+    const objects = ctx.args.map((file) => json.parse(readTextFile(file)));
 
     if (objects.length < 2) {
       writeError('At least two files required for merge', 1);

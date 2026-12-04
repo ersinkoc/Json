@@ -244,6 +244,15 @@ describe('type inference', () => {
     const out = json.infer({ "it's": 1, 'a"b': 2, ok: 3 }, { name: 'T' });
     expect(out).toBe(`interface T {\n  "it's": number;\n  "a\\"b": number;\n  ok: number;\n}`);
   });
+
+  it('parenthesizes a union element type of an array', () => {
+    expect(json.infer([1, 'a'])).toBe('(number | string)[]');
+    expect(json.infer({ xs: [1, null] }, { name: 'X' })).toBe(
+      'interface X {\n  xs: (number | null)[];\n}'
+    );
+    expect(json.infer([[1, 'a'], 2])).toBe('((number | string)[] | number)[]');
+    expect(json.infer([1, 2])).toBe('number[]');
+  });
 });
 
 describe('kernel', () => {

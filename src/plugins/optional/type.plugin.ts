@@ -101,7 +101,9 @@ function typeToString(typeInfo: TypeInfo, name?: string, options?: InferOptions)
       return 'never';
     case 'array':
       if (typeInfo.items) {
-        return `${typeToString(typeInfo.items, undefined, options)}[]`;
+        const item = typeToString(typeInfo.items, undefined, options);
+        // `A | B[]` would mean `A | (B[])`
+        return typeInfo.items.type === 'union' ? `(${item})[]` : `${item}[]`;
       }
       return 'unknown[]';
     case 'union':
