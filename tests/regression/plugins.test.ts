@@ -505,10 +505,71 @@ describe('async plugin hooks and event handlers that reject', () => {
         'Plugin "failing" onInit failed: init failed',
         'Plugin "failing" onDestroy failed: destroy failed',
       ]);
-      expect(errSpy).toHaveBeenCalledWith('Error in event handler for "custom":', handlerError);
+      expect(errSpy).toHaveBeenCalledWith(
+        '[@oxog/json] Error in event handler for "custom":',
+        handlerError
+      );
     } finally {
       errSpy.mockRestore();
       process.off('unhandledRejection', probe);
     }
+  });
+});
+
+describe('errors from plugin hooks and onError', () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  it('are logged instead of dropped or left unhandled', async () => {
+    const unhandled: unknown[] = [];
+    const probe = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', probe);
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const failing: JsonPlugin = {
+        name: 'failing',
+        version: '1.0.0',
+        install() {},
+        onInit: () => Promise.reject(new Error('init failed')),
+      };
+      const silent = createJson();
+      await silent.init();
+      silent.use(failing);
+      const throwing = createJson({
+        onError: () => {
+          throw new Error('handler failed');
+        },
+      });
+      await throwing.init();
+      throwing.use(failing);
+      await tick();
+
+      expect(unhandled).toEqual([]);
+      expect(errSpy).toHaveBeenCalledWith('[@oxog/json]', expect.any(PluginError));
+      expect(errSpy).toHaveBeenCalledWith(
+        '[@oxog/json] Error in onError handler:',
+        expect.objectContaining({ message: 'handler failed' })
+      );
+    } finally {
+      process.off('unhandledRejection', probe);
+      errSpy.mockRestore();
+    }
+  });
+
+  it('unload() removes a plugin whose onDestroy throws, then rethrows', () => {
+    const j = createJson();
+    j.use({
+      name: 'p',
+      version: '1.0.0',
+      install(kernel) {
+        kernel.register('hello', () => 'hi', 'p');
+      },
+      onDestroy: () => {
+        throw new Error('destroy failed');
+      },
+    } satisfies JsonPlugin);
+
+    expect(() => j.unload('p')).toThrow('destroy failed');
+    expect(j.listPlugins()).toEqual([]);
+    expect(j.has('hello')).toBe(false);
   });
 });

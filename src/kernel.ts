@@ -110,11 +110,16 @@ class SimpleEventEmitter {
     }
   }
 
+  /** Number of handlers registered for `event`. */
+  protected listenerCount(event: string): number {
+    return this.handlers.get(event)?.size ?? 0;
+  }
+
   emit(event: string, data?: unknown): void {
     const handlers = this.handlers.get(event);
     if (handlers) {
       const report = (e: unknown): void => {
-        console.error(`Error in event handler for "${event}":`, e);
+        console.error(`[@oxog/json] Error in event handler for "${event}":`, e);
       };
       for (const handler of handlers) {
         try {
@@ -216,8 +221,15 @@ export class JsonKernelImpl<TContext = unknown>
   unload(name: string): void {
     const plugin = this.plugins.get(name);
     if (plugin) {
+      // A throwing onDestroy does not stop the unload: the plugin is removed
+      // and the others reinstalled first, then the error is rethrown.
+      let destroyError: { error: unknown } | undefined;
       if (plugin.onDestroy) {
-        this.reportAsyncHook(name, 'onDestroy', plugin.onDestroy());
+        try {
+          this.reportAsyncHook(name, 'onDestroy', plugin.onDestroy());
+        } catch (e) {
+          destroyError = { error: e };
+        }
       }
       this.plugins.delete(name);
       this.emit('plugin:unloaded', { name });
@@ -244,6 +256,7 @@ export class JsonKernelImpl<TContext = unknown>
           );
         }
       }
+      if (destroyError) throw destroyError.error;
     }
   }
 
@@ -328,11 +341,27 @@ export class JsonKernelImpl<TContext = unknown>
     });
   }
 
+  /**
+   * Reports an error nobody awaits: to `config.onError`, else to the 'error'
+   * event, else to `console.error`. An error thrown (or rejected) by
+   * `onError` itself is logged, never thrown back into the caller.
+   */
   handleError(error: Error): void {
-    if (this.config.onError) {
-      this.config.onError(error);
-    } else {
+    const { onError } = this.config;
+    if (onError) {
+      const logHandlerError = (e: unknown): void => {
+        console.error('[@oxog/json] Error in onError handler:', e);
+      };
+      try {
+        const result: unknown = onError(error);
+        if (isThenable(result)) result.then(undefined, logHandlerError);
+      } catch (e) {
+        logHandlerError(e);
+      }
+    } else if (this.listenerCount('error') > 0) {
       this.emit('error', error);
+    } else {
+      console.error('[@oxog/json]', error);
     }
   }
 

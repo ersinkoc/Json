@@ -98,6 +98,13 @@ plugin is loaded. Calling one before its plugin is loaded throws a
 Load it first with .use(diffPlugin) ...`. Use `'diff' in j` to check whether a
 method is available.
 
+Errors from your plugins' hooks that nobody awaits (an `async` `onInit` of a
+plugin loaded after `init()`, `onDestroy`, a failed reinstall during
+`unload()`) go to the `onError` option of `createJson()`, else to the `'error'`
+event, else to `console.error`. A synchronous `onDestroy` error is rethrown by
+`unload()` after the plugin has been removed; errors thrown by event handlers
+are logged with `console.error`.
+
 ### JSONPath
 
 ```typescript

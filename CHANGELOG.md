@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Errors reported in the background (a rejecting `async` `onInit` of a plugin loaded after `init()`, a rejecting `onDestroy`, a failed plugin reinstall during `unload()`) were silently dropped when there was no `onError` option and no `'error'` listener; they are now logged with `console.error`. An `onError` option that threw or rejected caused an unhandled rejection (or made `unload()` throw halfway through reinstalling the other plugins); its errors are now logged instead.
+- `unload()`: a plugin whose `onDestroy` threw synchronously stayed loaded with its methods registered. It is now removed and the remaining plugins are reinstalled before the error is rethrown.
+- Event handler errors are logged with a `[@oxog/json]` prefix.
+
 ## [1.3.4] - 2026-12-04
 
 ### Fixed
